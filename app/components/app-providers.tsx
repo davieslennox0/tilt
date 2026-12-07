@@ -4,7 +4,9 @@ import { NetworkProvider } from '@/features/network/network-provider'
 import { MobileWalletProvider } from '@wallet-ui/react-native-web3js'
 import { useNetwork } from '@/features/network/use-network'
 
-const identity = { name: 'app' }
+import { AppConfig } from '@/constants/app-config'
+
+const identity = { name: AppConfig.name, uri: AppConfig.uri, icon: 'favicon.png' }
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
   return (

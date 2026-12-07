@@ -2,18 +2,16 @@ import { clusterApiUrl } from '@solana/web3.js'
 import { SolanaCluster } from '@wallet-ui/react-native-web3js'
 
 export class AppConfig {
-  static name = 'app'
-  static uri = 'https://example.com'
+  static name = 'Tilt'
+  /** MWA identity URI shown by the wallet. Must be an absolute https URI. */
+  static uri = process.env.EXPO_PUBLIC_APP_URI ?? 'https://tilt.app'
+  /** Tilt backend. The app never calls CoinGecko directly. */
+  static apiUrl = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8790').replace(/\/$/, '')
   static networks: SolanaCluster[] = [
     {
-      id: 'solana:devnet',
-      label: 'Devnet',
-      url: clusterApiUrl('devnet'),
-    },
-    {
-      id: 'solana:testnet',
-      label: 'Testnet',
-      url: clusterApiUrl('testnet'),
+      id: 'solana:mainnet',
+      label: 'Mainnet',
+      url: process.env.EXPO_PUBLIC_RPC_URL ?? clusterApiUrl('mainnet-beta'),
     },
   ]
 }

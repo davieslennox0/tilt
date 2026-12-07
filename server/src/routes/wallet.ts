@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { CgToken, deepestIncluded, deepestPool, PoolSummary, tokenPrices, tokensMulti } from '../coingecko/onchain.js'
+import { isPubkey, RawHolding, SolanaRpc } from '../solana/rpc.js'
 
 /** Only this many holdings (by value) get a full /pools lookup; the terrain shows at most 25 nodes. */
 export const POOL_LOOKUP_TOP_N = 25
 export const POOL_LOOKUP_MIN_USD = 1
-import { isPubkey, RawHolding, SolanaRpc } from '../solana/rpc.js'
 
 export type Holding = {
   mint: string

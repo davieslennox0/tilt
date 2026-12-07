@@ -27,6 +27,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
 
 function getExplorerUrlParam(network: SolanaCluster): string {
   switch (network.id) {
+    case 'solana:mainnet':
+      return ''
     case 'solana:devnet':
       return `?cluster=devnet`
     case 'solana:testnet':
