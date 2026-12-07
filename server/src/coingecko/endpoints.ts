@@ -37,6 +37,30 @@ export const ENDPOINTS = {
     ttlMs: 15_000,
     phase: 'P1',
   },
+  ohlcvMinute: {
+    path: '/onchain/networks/solana/pools/{pool}/ohlcv/minute?aggregate={1|15}&limit={60|96}&currency=usd&token={mint}',
+    purpose: 'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
+    ttlMs: 60_000,
+    phase: 'P2',
+  },
+  ohlcvHour: {
+    path: '/onchain/networks/solana/pools/{pool}/ohlcv/hour?aggregate={1|4}&limit={168|180}&currency=usd&token={mint}',
+    purpose: 'Risk (7d, 30d): hour bars, same use as minute bars.',
+    ttlMs: 10 * 60_000,
+    phase: 'P2',
+  },
+  simplePrice: {
+    path: '/simple/price?ids={coin_ids}&vs_currencies=usd&include_last_updated_at=true',
+    purpose: 'xStock drift: CoinGecko aggregated price of each xStock coin, compared with its Solana DEX pool price.',
+    ttlMs: 15_000,
+    phase: 'P2',
+  },
+  coinsList: {
+    path: '/coins/list?include_platform=true',
+    purpose: 'Registry: maps Solana mints to coin ids to identify xStocks (and later the copilot buy allowlist: USDC, cbBTC, xStocks). Only the derived mint map is cached.',
+    ttlMs: 24 * 60 * 60_000,
+    phase: 'P2',
+  },
 } as const
 
 export const MULTI_BATCH = 30
