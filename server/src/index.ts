@@ -17,9 +17,12 @@ await app.register(cors, { origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(','
 type KeyInfo = { plan: string; rate_limit_request_per_minute: number; current_remaining_monthly_calls: number }
 let plan: KeyInfo | null = null
 
-app.get('/health', async () => ({
-  ok: true,
+app.get('/health', async () => {
+  const ping = await cg.get<{ gecko_says: string }>('ping', '/ping').then(() => true, () => false)
+  return {
+  ok: ping,
   cg: {
+    ping,
     plan: plan?.plan ?? null,
     rpmLimit: plan?.rate_limit_request_per_minute ?? null,
     rpmConfigured: env.CG_RPM,
@@ -28,7 +31,8 @@ app.get('/health', async () => ({
     endpoints: cg.status,
   },
   cache: { hits: cache.hits, misses: cache.misses },
-}))
+  }
+})
 
 walletRoutes(app, { rpc, cg })
 
