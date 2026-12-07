@@ -18,9 +18,13 @@ export type Holding = {
   decimals: number
   amount: number
   priceUsd: number
-  valueUsd: number
-  liquidValueUsd: number
+  /** V = amount × price */
+  quotedUsd: number
+  /** liquidation-adjusted value (CPMM estimate or Jupiter quote) */
+  exitUsd: number
+  exitSource: 'cpmm' | 'jupiter' | 'none'
   illiquid: boolean
+  dust: boolean
   weight: number
   cgCoinId: string | null
   dark: boolean
@@ -31,8 +35,9 @@ export type Holding = {
 export type ScanResult = {
   owner: string
   scannedAt: string
-  totalUsd: number
-  quotedTotalUsd: number
-  counts: { holdings: number; priced: number; dark: number; illiquid: number }
+  totals: { quotedUsd: number; exitUsd: number }
+  dust: { count: number; dark: number; quotedUsd: number; exitUsd: number }
+  counts: { holdings: number; illiquid: number }
+  /** non-dust holdings only */
   holdings: Holding[]
 }

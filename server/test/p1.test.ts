@@ -70,20 +70,22 @@ describe('pickDeepest / buildHoldings', () => {
       { mint: 'A', program: 'spl' as const, raw: '3000000', decimals: 6, uiAmount: 3, accounts: 1 },
       { mint: 'D', program: 'spl' as const, raw: '1', decimals: 6, uiAmount: 1e6, accounts: 1 },
     ]
-    const deep = { address: 'p', name: 'A / USDC', dex: null, reserveUsd: 1000, volume24hUsd: 0, baseIsToken: true, url: '' }
+    const deep = { address: 'p', name: 'A / USDC', dex: null, reserveUsd: 1_000_000, volume24hUsd: 0, baseIsToken: true, url: '' }
     const rows = buildHoldings(raw, meta, new Map([['A', 2.5]]), new Map([['A', deep]]))
-    expect(rows[0]).toMatchObject({ mint: 'A', priceUsd: 2.5, valueUsd: 7.5, liquidValueUsd: 7.5, weight: 1, dark: false, illiquid: false })
-    expect(rows[1]).toMatchObject({ mint: 'D', priceUsd: 0, dark: true })
+    expect(rows[0]).toMatchObject({ mint: 'A', priceUsd: 2.5, quotedUsd: 7.5, weight: 1, dark: false, illiquid: false, dust: false })
+    expect(rows[0].exitUsd).toBeCloseTo(7.5, 3)
+    expect(rows[1]).toMatchObject({ mint: 'D', priceUsd: 0, dark: true, dust: true, weight: 0 })
     expect(rows[1].warning).toMatch(/Not indexed/)
   })
-  it('caps value at half the deepest pool reserve (mark to liquidity)', () => {
+  it('values a position by CPMM exit against the deepest pool', () => {
     const meta = new Map<string, CgToken>([
       ['S', { id: 'solana_S', type: 'token', attributes: { address: 'S', name: 'Spam', symbol: 'S', decimals: 6, image_url: null, coingecko_coin_id: null, price_usd: '1', total_reserve_in_usd: null, market_cap_usd: null, fdv_usd: null } }],
     ])
     const raw = [{ mint: 'S', program: 'spl' as const, raw: '0', decimals: 6, uiAmount: 1e6, accounts: 1 }]
     const pool = { address: 'p', name: 'S / SOL', dex: null, reserveUsd: 10_000, volume24hUsd: 0, baseIsToken: true, url: '' }
     const [r] = buildHoldings(raw, meta, new Map([['S', 1]]), new Map([['S', pool]]))
-    expect(r).toMatchObject({ valueUsd: 1e6, liquidValueUsd: 5000, illiquid: true })
+    expect(r).toMatchObject({ quotedUsd: 1e6, illiquid: true, dust: false })
+    expect(r.exitUsd).toBeCloseTo((5000 * 1e6) / (5000 + 1e6), 6)
   })
   it('prefers pools where the mint is the base token', () => {
     const p = (addr: string, reserve: string, base: string): CgPool => ({
@@ -92,5 +94,41 @@ describe('pickDeepest / buildHoldings', () => {
     })
     // junk "X / SOL" pool with a huge misreported reserve must lose to SOL / USDC
     expect(pickDeepest([p('junk', '2000000000', 'X'), p('solusdc', '50000000', 'SOL')], 'SOL')?.address).toBe('solusdc')
+  })
+})
+
+describe('valuation', () => {
+  it('cpmmExitUsd: Q·V/(Q+V) with Q = reserve/2', async () => {
+    const { cpmmExitUsd } = await import('../src/portfolio/valuation.js')
+    expect(cpmmExitUsd(100, 200)).toBe(50) // Q=100, V=100 → 50
+    expect(cpmmExitUsd(1, 2e9)).toBeCloseTo(1, 6) // tiny vs deep pool → ~V
+    expect(cpmmExitUsd(1e9, 2000)).toBeCloseTo(1000, 0) // huge vs shallow → ~Q
+    expect(cpmmExitUsd(100, 0)).toBe(0)
+  })
+  it('illiquid below 90% of quoted; dust rules', async () => {
+    const { isIlliquid, isDust } = await import('../src/portfolio/valuation.js')
+    expect(isIlliquid(100, 90)).toBe(false)
+    expect(isIlliquid(100, 89.9)).toBe(true)
+    expect(isDust({ dark: true, exitUsd: 1e6, reserveUsd: 1e9 })).toBe(true)
+    expect(isDust({ dark: false, exitUsd: 0.99, reserveUsd: 1e9 })).toBe(true)
+    expect(isDust({ dark: false, exitUsd: 100, reserveUsd: 4_999 })).toBe(true)
+    expect(isDust({ dark: false, exitUsd: 100, reserveUsd: 5_000 })).toBe(false)
+  })
+})
+
+describe('TieredCache bounds', () => {
+  it('prunes SQLite to the byte budget, dropping soonest-expiring first', () => {
+    const c = new TieredCache(':memory:', { dbMaxBytes: 2_000 })
+    for (let i = 0; i < 50; i++) c.set(`k${i}`, 'x'.repeat(100), 60_000 + i * 1000)
+    const kept = c.prune()
+    expect(kept).toBeLessThanOrEqual(2_000)
+    expect(c.get('k49')).toBeDefined() // latest expiry survives
+    c.close()
+  })
+  it('bounds the in-memory LRU by size', () => {
+    const c = new TieredCache(null, { memMaxBytes: 1_000 })
+    for (let i = 0; i < 50; i++) c.set(`k${i}`, 'y'.repeat(100), 60_000)
+    expect(c.get('k0')).toBeUndefined()
+    expect(c.get('k49')).toBeDefined()
   })
 })

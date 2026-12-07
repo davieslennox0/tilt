@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/utils/ellipsify'
@@ -12,9 +12,6 @@ const usd = (n: number) =>
 export function ScanScreen({ owner }: { owner: string }) {
   const { disconnect } = useMobileWallet()
   const scan = useWalletScan(owner)
-  const [showDark, setShowDark] = useState(false)
-
-  const rows = (scan.data?.holdings ?? []).filter((h) => showDark || !h.dark)
 
   return (
     <View style={s.screen}>
@@ -42,7 +39,7 @@ export function ScanScreen({ owner }: { owner: string }) {
         </View>
       ) : scan.data ? (
         <FlatList
-          data={rows}
+          data={scan.data.holdings}
           keyExtractor={(h) => h.mint}
           refreshControl={
             <RefreshControl
@@ -53,17 +50,15 @@ export function ScanScreen({ owner }: { owner: string }) {
           }
           ListHeaderComponent={
             <View style={s.summary}>
-              <Text style={s.muted}>Liquid value</Text>
-              <Text style={s.total}>{usd(scan.data.totalUsd)}</Text>
-              {scan.data.quotedTotalUsd - scan.data.totalUsd > 1 && (
-                <Text style={s.muted}>{usd(scan.data.quotedTotalUsd)} at quoted prices, capped by pool depth</Text>
+              <Text style={s.muted}>Exit value</Text>
+              <Text style={s.total}>{usd(scan.data.totals.exitUsd)}</Text>
+              {scan.data.totals.quotedUsd - scan.data.totals.exitUsd > 1 && (
+                <Text style={s.muted}>{usd(scan.data.totals.quotedUsd)} quoted · after slippage to exit</Text>
               )}
               <View style={s.chips}>
-                <Chip label={`${scan.data.counts.priced} priced`} />
-                <Chip label={`${scan.data.counts.illiquid} illiquid`} tone="warn" />
-                <Pressable onPress={() => setShowDark((v) => !v)}>
-                  <Chip label={`${scan.data.counts.dark} dark ${showDark ? '▾' : '▸'}`} tone="dark" />
-                </Pressable>
+                <Chip label={`${scan.data.counts.holdings} holdings`} />
+                {scan.data.counts.illiquid > 0 && <Chip label={`${scan.data.counts.illiquid} illiquid`} tone="warn" />}
+                {scan.data.dust.count > 0 && <Chip label={`+${scan.data.dust.count} other / dust`} tone="dark" />}
               </View>
             </View>
           }
@@ -85,7 +80,6 @@ function HoldingRow({ h }: { h: Holding }) {
           </Text>
           {h.program === 'token2022' && <Chip label="T22" small />}
           {h.illiquid && <Chip label="ILLIQUID" tone="warn" small />}
-          {h.dark && <Chip label="DARK" tone="dark" small />}
         </View>
         <Text style={s.muted} numberOfLines={1}>
           {h.amount.toLocaleString('en-US', { maximumFractionDigits: 4 })} ·{' '}
@@ -98,7 +92,8 @@ function HoldingRow({ h }: { h: Holding }) {
         )}
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <Text style={s.value}>{usd(h.liquidValueUsd)}</Text>
+        <Text style={s.value}>{usd(h.exitUsd)}</Text>
+        {h.illiquid && <Text style={s.strike}>{usd(h.quotedUsd)}</Text>}
         <Text style={s.muted}>{(h.weight * 100).toFixed(1)}%</Text>
       </View>
     </Pressable>
@@ -132,6 +127,7 @@ const s = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   symbol: { color: theme.text, fontSize: 16, fontWeight: '600', maxWidth: 140 },
   value: { color: theme.text, fontSize: 15, fontWeight: '600' },
+  strike: { color: theme.muted, fontSize: 11, textDecorationLine: 'line-through' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: theme.line },
   ghostBtn: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
   ghostBtnText: { color: theme.text, fontSize: 13 },

@@ -8,7 +8,10 @@ import { walletRoutes } from "./routes/wallet.js";
 
 const env = loadEnv();
 const app = Fastify({ logger: { level: "info" }, trustProxy: true });
-const cache = new TieredCache(env.DB_PATH);
+const cache = new TieredCache(env.DB_PATH, {
+  memMaxBytes: env.CACHE_MEM_MB * 1024 * 1024,
+  dbMaxBytes: env.CACHE_DB_MAX_MB * 1024 * 1024,
+});
 const cg = new CoinGecko({
   key: env.CG_KEY,
   base: env.CG_BASE,

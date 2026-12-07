@@ -11,8 +11,9 @@ python3 - << 'PY'
 import json
 j = json.load(open('/tmp/tilt-scan.json'))
 if 'holdings' not in j: print(j); raise SystemExit(1)
-print("counts", j["counts"], "liquid total $%.2f quoted $%.2f" % (j["totalUsd"], j["quotedTotalUsd"]))
+t = j['totals']; d = j['dust']
+print(f"core={j['counts']['holdings']} illiquid={j['counts']['illiquid']} exit=${t['exitUsd']:,.2f} quoted=${t['quotedUsd']:,.2f} | dust={d['count']} (dark {d['dark']}) quoted=${d['quotedUsd']:,.2f}")
 for h in j['holdings'][:15]:
     p = h['pool'] or {}
-    print(f"{h['symbol'][:10]:10} {h['program']:9} liq=${h['liquidValueUsd']:>12,.2f} quoted=${h['valueUsd']:>12,.2f} illiq={h['illiquid']!s:5} w={h['weight']:.3f} dark={h['dark']!s:5} pool={p.get('name')} reserve=${p.get('reserveUsd') or 0:,.0f}")
+    print(f"{h['symbol'][:10]:10} {h['program']:9} exit=${h['exitUsd']:>12,.2f} quoted=${h['quotedUsd']:>12,.2f} {h['exitSource']:7} illiq={h['illiquid']!s:5} w={h['weight']:.3f} pool={p.get('name')} reserve=${p.get('reserveUsd') or 0:,.0f}")
 PY

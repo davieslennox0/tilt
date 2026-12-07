@@ -11,7 +11,9 @@ type Entry = { v: string; exp: number }
  * Concurrent misses for the same key share one in-flight fetch.
  */
 export class TieredCache {
-  private lru = new LRUCache<string, Entry>({ max: 5000 })
+  private lru: LRUCache<string, Entry>
+  private pruneTimer: NodeJS.Timeout | null = null
+  private readonly maxDbBytes: number
   private inflight = new Map<string, Promise<unknown>>()
   private db: Database.Database | null
   private getStmt?: Database.Statement
@@ -19,13 +21,30 @@ export class TieredCache {
   hits = 0
   misses = 0
 
-  constructor(dbPath: string | null) {
+  /**
+   * @param memMaxBytes budget for the in-memory LRU (sum of serialized value lengths)
+   * @param dbMaxBytes  budget for SQLite payload; pruned every minute
+   */
+  constructor(dbPath: string | null, opts: { memMaxBytes?: number; dbMaxBytes?: number } = {}) {
+    this.lru = new LRUCache<string, Entry>({
+      maxSize: opts.memMaxBytes ?? 16 * 1024 * 1024,
+      sizeCalculation: (e, k) => e.v.length + k.length + 16,
+    })
+    this.maxDbBytes = opts.dbMaxBytes ?? 64 * 1024 * 1024
     if (dbPath) {
       if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true })
       this.db = new Database(dbPath)
+      // auto_vacuum must be set before the first table exists; VACUUM converts an older file once.
+      if (this.db.pragma('auto_vacuum', { simple: true }) !== 2) {
+        this.db.pragma('auto_vacuum = INCREMENTAL')
+        this.db.exec('VACUUM')
+      }
       this.db.pragma('journal_mode = WAL')
       this.db.exec('CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER NOT NULL)')
-      this.db.prepare('DELETE FROM cache WHERE exp < ?').run(Date.now())
+      this.db.exec('CREATE INDEX IF NOT EXISTS cache_exp ON cache (exp)')
+      this.prune()
+      this.pruneTimer = setInterval(() => this.prune(), 60_000)
+      this.pruneTimer.unref()
       this.getStmt = this.db.prepare('SELECT v, exp FROM cache WHERE k = ?')
       this.putStmt = this.db.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)')
     } else {
@@ -69,7 +88,23 @@ export class TieredCache {
     return p
   }
 
+  /** Drop expired rows, then the soonest-expiring rows until the payload fits maxDbBytes. Returns bytes kept. */
+  prune(): number {
+    if (!this.db) return 0
+    this.db.prepare('DELETE FROM cache WHERE exp < ?').run(Date.now())
+    const bytes = () => (this.db!.prepare('SELECT COALESCE(SUM(LENGTH(v) + LENGTH(k)), 0) AS b FROM cache').get() as { b: number }).b
+    let b = bytes()
+    while (b > this.maxDbBytes) {
+      const n = (this.db.prepare('SELECT COUNT(*) AS n FROM cache').get() as { n: number }).n
+      this.db.prepare('DELETE FROM cache WHERE k IN (SELECT k FROM cache ORDER BY exp ASC LIMIT ?)').run(Math.max(1, Math.ceil(n / 5)))
+      b = bytes()
+    }
+    this.db.pragma('incremental_vacuum')
+    return b
+  }
+
   close() {
+    if (this.pruneTimer) clearInterval(this.pruneTimer)
     this.db?.close()
   }
 }

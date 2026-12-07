@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.tilt.seeker"
+      "package": "com.syketex.tilt"
     },
     "web": {
       "output": "static",

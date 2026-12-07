@@ -9,6 +9,8 @@ const Env = z.object({
   CG_BASE: z.string().url().default('https://pro-api.coingecko.com/api/v3'),
   RPC_URL: z.string().url('RPC_URL must be a mainnet RPC URL'),
   DB_PATH: z.string().default('./data/tilt.db'),
+  CACHE_MEM_MB: z.coerce.number().positive().default(16),
+  CACHE_DB_MAX_MB: z.coerce.number().positive().default(64),
   CORS_ORIGINS: z.string().default(''),
 })
 

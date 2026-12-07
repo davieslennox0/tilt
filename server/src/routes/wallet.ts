@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { CgToken, deepestIncluded, deepestPool, PoolSummary, tokenPrices, tokensMulti } from '../coingecko/onchain.js'
 import { isPubkey, RawHolding, SolanaRpc } from '../solana/rpc.js'
+import { cpmmExitUsd, isDust, isIlliquid } from '../portfolio/valuation.js'
 
 /** Only this many holdings (by value) get a full /pools lookup; the terrain shows at most 25 nodes. */
 export const POOL_LOOKUP_TOP_N = 25
@@ -16,11 +17,16 @@ export type Holding = {
   decimals: number
   amount: number
   priceUsd: number
-  /** amount × price, as CoinGecko quotes it */
-  valueUsd: number
-  /** valueUsd capped at half the deepest pool's reserve: what could plausibly be exited. Totals and weights use this. */
-  liquidValueUsd: number
+  /** V = amount × price, as CoinGecko quotes it */
+  quotedUsd: number
+  /** liquidation-adjusted value: CPMM estimate against the deepest pool, or a live Jupiter quote. Weights and terrain use this. */
+  exitUsd: number
+  exitSource: 'cpmm' | 'jupiter' | 'none'
+  /** exitUsd < 0.9 × quotedUsd */
   illiquid: boolean
+  /** dark, exitUsd < $1, or deepest reserve < $5k: grouped into "Other / dust" */
+  dust: boolean
+  /** share of the non-dust portfolio by exitUsd */
   weight: number
   cgCoinId: string | null
   dark: boolean
@@ -31,11 +37,12 @@ export type Holding = {
 export type ScanResult = {
   owner: string
   scannedAt: string
-  /** sum of liquidValueUsd */
-  totalUsd: number
-  /** sum of valueUsd at quoted prices, before the liquidity cap */
-  quotedTotalUsd: number
-  counts: { holdings: number; priced: number; dark: number; illiquid: number }
+  /** non-dust holdings only */
+  totals: { quotedUsd: number; exitUsd: number }
+  /** "Other / dust" bucket: not listed, not in correlation or terrain */
+  dust: { count: number; dark: number; quotedUsd: number; exitUsd: number }
+  counts: { holdings: number; illiquid: number }
+  /** non-dust holdings, sorted by exitUsd desc */
   holdings: Holding[]
 }
 
@@ -60,9 +67,11 @@ export function buildHoldings(
       decimals: h.decimals,
       amount: h.uiAmount,
       priceUsd,
-      valueUsd: h.uiAmount * priceUsd,
-      liquidValueUsd: 0,
+      quotedUsd: h.uiAmount * priceUsd,
+      exitUsd: 0,
+      exitSource: 'none',
       illiquid: false,
+      dust: false,
       weight: 0,
       cgCoinId: t?.coingecko_coin_id ?? null,
       dark,
@@ -75,17 +84,46 @@ export function buildHoldings(
     }
   })
   for (const r of rows) {
-    const cap = r.pool ? r.pool.reserveUsd / 2 : 0
-    r.illiquid = !r.dark && r.valueUsd > cap
-    r.liquidValueUsd = Math.min(r.valueUsd, cap)
-    if (r.illiquid && !r.warning)
-      r.warning = r.pool
-        ? `Position ($${Math.round(r.valueUsd)}) exceeds half its deepest pool ($${Math.round(r.pool.reserveUsd)}): valued at $${Math.round(cap)}`
-        : 'No pool found: valued at $0'
+    if (r.pool && !r.dark) {
+      r.exitUsd = cpmmExitUsd(r.quotedUsd, r.pool.reserveUsd)
+      r.exitSource = 'cpmm'
+    }
+    finalize(r)
   }
-  const total = rows.reduce((s, r) => s + r.liquidValueUsd, 0)
-  for (const r of rows) r.weight = total > 0 ? r.liquidValueUsd / total : 0
-  return rows.sort((a, b) => b.liquidValueUsd - a.liquidValueUsd || b.valueUsd - a.valueUsd || Number(a.dark) - Number(b.dark))
+  return reweigh(rows)
+}
+
+/** Recompute flags after exitUsd changes (CPMM or Jupiter). */
+export function finalize(r: Holding) {
+  r.illiquid = !r.dark && isIlliquid(r.quotedUsd, r.exitUsd)
+  r.dust = isDust({ dark: r.dark, exitUsd: r.exitUsd, reserveUsd: r.pool?.reserveUsd ?? null })
+  if (r.dark) return
+  r.warning = r.illiquid
+    ? r.pool
+      ? `Selling it all would return ~$${Math.round(r.exitUsd)} of $${Math.round(r.quotedUsd)} quoted`
+      : 'No pool found: exit value $0'
+    : null
+}
+
+/** Weights over the non-dust portfolio by exitUsd; sorts by exitUsd desc. */
+export function reweigh(rows: Holding[]): Holding[] {
+  const total = rows.reduce((s, r) => s + (r.dust ? 0 : r.exitUsd), 0)
+  for (const r of rows) r.weight = !r.dust && total > 0 ? r.exitUsd / total : 0
+  return rows.sort((a, b) => b.exitUsd - a.exitUsd || b.quotedUsd - a.quotedUsd || Number(a.dark) - Number(b.dark))
+}
+
+export function summarize(owner: string, all: Holding[]): ScanResult {
+  const core = all.filter((h) => !h.dust)
+  const dust = all.filter((h) => h.dust)
+  const sum = (xs: Holding[], k: 'quotedUsd' | 'exitUsd') => xs.reduce((s, h) => s + h[k], 0)
+  return {
+    owner,
+    scannedAt: new Date().toISOString(),
+    totals: { quotedUsd: sum(core, 'quotedUsd'), exitUsd: sum(core, 'exitUsd') },
+    dust: { count: dust.length, dark: dust.filter((h) => h.dark).length, quotedUsd: sum(dust, 'quotedUsd'), exitUsd: sum(dust, 'exitUsd') },
+    counts: { holdings: core.length, illiquid: core.filter((h) => h.illiquid).length },
+    holdings: core,
+  }
 }
 
 export async function scanWallet(owner: string, rpc: SolanaRpc, cg: CoinGecko): Promise<ScanResult> {
@@ -110,16 +148,7 @@ export async function scanWallet(owner: string, rpc: SolanaRpc, cg: CoinGecko): 
     }),
   )
 
-  const holdings = buildHoldings(raw, meta, prices, pools)
-  const dark = holdings.filter((h) => h.dark).length
-  return {
-    owner,
-    scannedAt: new Date().toISOString(),
-    totalUsd: holdings.reduce((s, h) => s + h.liquidValueUsd, 0),
-    quotedTotalUsd: holdings.reduce((s, h) => s + h.valueUsd, 0),
-    counts: { holdings: holdings.length, priced: holdings.length - dark, dark, illiquid: holdings.filter((h) => h.illiquid).length },
-    holdings,
-  }
+  return summarize(owner, buildHoldings(raw, meta, prices, pools))
 }
 
 export function walletRoutes(app: FastifyInstance, deps: { rpc: SolanaRpc; cg: CoinGecko }) {

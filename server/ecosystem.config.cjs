@@ -6,7 +6,7 @@ module.exports = {
       script: 'dist/index.js',
       cwd: __dirname,
       node_args: '--enable-source-maps',
-      max_memory_restart: '200M',
+      max_memory_restart: '120M',
       env: { NODE_ENV: 'production' },
     },
   ],
