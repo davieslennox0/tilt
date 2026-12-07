@@ -1,0 +1,132 @@
+import { CoinGecko, CoinGeckoError } from './client.js'
+import { MULTI_BATCH } from './endpoints.js'
+
+// --- Response shapes (only the fields we use) ---------------------------------
+
+type JsonApiRef = { id: string; type: string }
+
+export type CgToken = {
+  id: string
+  type: 'token'
+  attributes: {
+    address: string
+    name: string | null
+    symbol: string | null
+    decimals: number | null
+    image_url: string | null
+    coingecko_coin_id: string | null
+    price_usd: string | null
+    total_reserve_in_usd: string | null
+    volume_usd?: { h24?: string | null }
+    market_cap_usd: string | null
+    fdv_usd: string | null
+  }
+  relationships?: { top_pools?: { data: JsonApiRef[] } }
+}
+
+export type CgPool = {
+  id: string
+  type: 'pool'
+  attributes: {
+    address: string
+    name: string
+    reserve_in_usd: string | null
+    base_token_price_usd: string | null
+    quote_token_price_usd: string | null
+    volume_usd?: { h24?: string | null; h1?: string | null }
+    pool_created_at?: string | null
+  }
+  relationships?: {
+    base_token?: { data: JsonApiRef }
+    quote_token?: { data: JsonApiRef }
+    dex?: { data: JsonApiRef }
+  }
+}
+
+type MultiResp = { data: CgToken[]; included?: CgPool[] }
+type PoolsResp = { data: CgPool[] }
+type PriceResp = { data: { attributes: { token_prices: Record<string, string | null> } } }
+
+export type PoolSummary = {
+  address: string
+  name: string
+  dex: string | null
+  reserveUsd: number
+  volume24hUsd: number
+  baseIsToken: boolean
+  url: string
+}
+
+const num = (s: string | null | undefined) => (s == null ? 0 : Number(s) || 0)
+const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
+
+// --- Calls --------------------------------------------------------------------
+
+/** Batch token metadata. Returns a map keyed by mint; absent mints are not indexed ("dark"). */
+export async function tokensMulti(cg: CoinGecko, mints: string[]): Promise<Map<string, CgToken>> {
+  const out = new Map<string, CgToken>()
+  await Promise.all(
+    chunk(mints, MULTI_BATCH).map(async (batch) => {
+      try {
+        const r = await cg.get<MultiResp>(
+          'tokensMulti',
+          `/onchain/networks/solana/tokens/multi/${batch.join(',')}?include=top_pools`,
+        )
+        for (const t of r.data ?? []) out.set(t.attributes.address, t)
+      } catch (e) {
+        // 404 => none of the batch is indexed; leave them dark.
+        if (!(e instanceof CoinGeckoError && e.status === 404)) throw e
+      }
+    }),
+  )
+  return out
+}
+
+/** Batch USD prices. Lookup is case-insensitive defensively: keys come back as CoinGecko stores them. */
+export async function tokenPrices(cg: CoinGecko, mints: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  await Promise.all(
+    chunk(mints, MULTI_BATCH).map(async (batch) => {
+      try {
+        const r = await cg.get<PriceResp>('tokenPrice', `/onchain/simple/networks/solana/token_price/${batch.join(',')}`)
+        const prices = r.data?.attributes?.token_prices ?? {}
+        const lower = new Map(Object.entries(prices).map(([k, v]) => [k.toLowerCase(), v]))
+        for (const m of batch) {
+          const v = prices[m] ?? lower.get(m.toLowerCase())
+          if (v != null && Number.isFinite(Number(v))) out.set(m, Number(v))
+        }
+      } catch (e) {
+        if (!(e instanceof CoinGeckoError && e.status === 404)) throw e
+      }
+    }),
+  )
+  return out
+}
+
+/** Deepest pool for a mint, by reserve_in_usd. null if no pools are indexed. */
+export async function deepestPool(cg: CoinGecko, mint: string): Promise<PoolSummary | null> {
+  let r: PoolsResp
+  try {
+    r = await cg.get<PoolsResp>('tokenPools', `/onchain/networks/solana/tokens/${mint}/pools`)
+  } catch (e) {
+    if (e instanceof CoinGeckoError && e.status === 404) return null
+    throw e
+  }
+  return pickDeepest(r.data ?? [], mint)
+}
+
+export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
+  let best: CgPool | null = null
+  for (const p of pools) if (!best || num(p.attributes.reserve_in_usd) > num(best.attributes.reserve_in_usd)) best = p
+  if (!best) return null
+  const a = best.attributes
+  return {
+    address: a.address,
+    name: a.name,
+    dex: best.relationships?.dex?.data.id ?? null,
+    reserveUsd: num(a.reserve_in_usd),
+    volume24hUsd: num(a.volume_usd?.h24),
+    baseIsToken: best.relationships?.base_token?.data.id === `solana_${mint}`,
+    url: `https://www.geckoterminal.com/solana/pools/${a.address}`,
+  }
+}
