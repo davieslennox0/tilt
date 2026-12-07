@@ -27,13 +27,26 @@ export class SolanaRpc {
   private id = 0
   constructor(private readonly url: string, private readonly f: typeof fetch = fetch) {}
 
-  async call<T>(method: string, params: unknown[]): Promise<T> {
-    const res = await this.f(this.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method, params }),
-      signal: AbortSignal.timeout(20_000),
-    })
+  async call<T>(method: string, params: unknown[], attempt = 0): Promise<T> {
+    let res: Response
+    try {
+      res = await this.f(this.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method, params }),
+        signal: AbortSignal.timeout(20_000),
+      })
+    } catch (e) {
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 300 * 2 ** attempt))
+        return this.call<T>(method, params, attempt + 1)
+      }
+      throw e
+    }
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt))
+      return this.call<T>(method, params, attempt + 1)
+    }
     if (!res.ok) throw new Error(`RPC ${method} HTTP ${res.status}`)
     const j = (await res.json()) as { result?: T; error?: { message: string } }
     if (j.error) throw new Error(`RPC ${method}: ${j.error.message}`)

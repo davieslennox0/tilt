@@ -2,6 +2,8 @@ import { TokenBucket } from '../lib/token-bucket.js'
 import { TieredCache } from '../lib/cache.js'
 import { ENDPOINTS, EndpointId } from './endpoints.js'
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export class CoinGeckoError extends Error {
   constructor(
     message: string,
@@ -38,10 +40,20 @@ export class CoinGecko {
 
   private async fetchJson<T>(id: EndpointId, path: string, attempt = 0): Promise<T> {
     await this.bucket.take()
-    const res = await this.f(this.o.base + path, {
-      headers: { accept: 'application/json', 'x-cg-pro-api-key': this.o.key },
-      signal: AbortSignal.timeout(15_000),
-    })
+    let res: Response
+    try {
+      res = await this.f(this.o.base + path, {
+        headers: { accept: 'application/json', 'x-cg-pro-api-key': this.o.key },
+        signal: AbortSignal.timeout(15_000),
+      })
+    } catch (e) {
+      // network-level failure (reset, DNS, timeout): retry with backoff
+      if (attempt < 2) {
+        await sleep(300 * 2 ** attempt)
+        return this.fetchJson<T>(id, path, attempt + 1)
+      }
+      throw e
+    }
     const st = (this.status[id] ??= { ok: 0, fail: 0 })
     st.lastStatus = res.status
     st.lastAt = new Date().toISOString()

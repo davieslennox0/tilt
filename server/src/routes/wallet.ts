@@ -163,7 +163,8 @@ export function walletRoutes(app: FastifyInstance, deps: { rpc: SolanaRpc; cg: C
         return reply.code(502).send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
       }
       req.log.error(e)
-      return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message })
+      const cause = (e as { cause?: { code?: string } }).cause?.code
+      return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message, cause })
     }
   })
 }
