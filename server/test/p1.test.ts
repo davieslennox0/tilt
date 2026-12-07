@@ -70,9 +70,27 @@ describe('pickDeepest / buildHoldings', () => {
       { mint: 'A', program: 'spl' as const, raw: '3000000', decimals: 6, uiAmount: 3, accounts: 1 },
       { mint: 'D', program: 'spl' as const, raw: '1', decimals: 6, uiAmount: 1e6, accounts: 1 },
     ]
-    const rows = buildHoldings(raw, meta, new Map([['A', 2.5]]), new Map())
-    expect(rows[0]).toMatchObject({ mint: 'A', priceUsd: 2.5, valueUsd: 7.5, weight: 1, dark: false })
+    const deep = { address: 'p', name: 'A / USDC', dex: null, reserveUsd: 1000, volume24hUsd: 0, baseIsToken: true, url: '' }
+    const rows = buildHoldings(raw, meta, new Map([['A', 2.5]]), new Map([['A', deep]]))
+    expect(rows[0]).toMatchObject({ mint: 'A', priceUsd: 2.5, valueUsd: 7.5, liquidValueUsd: 7.5, weight: 1, dark: false, illiquid: false })
     expect(rows[1]).toMatchObject({ mint: 'D', priceUsd: 0, dark: true })
     expect(rows[1].warning).toMatch(/Not indexed/)
+  })
+  it('caps value at half the deepest pool reserve (mark to liquidity)', () => {
+    const meta = new Map<string, CgToken>([
+      ['S', { id: 'solana_S', type: 'token', attributes: { address: 'S', name: 'Spam', symbol: 'S', decimals: 6, image_url: null, coingecko_coin_id: null, price_usd: '1', total_reserve_in_usd: null, market_cap_usd: null, fdv_usd: null } }],
+    ])
+    const raw = [{ mint: 'S', program: 'spl' as const, raw: '0', decimals: 6, uiAmount: 1e6, accounts: 1 }]
+    const pool = { address: 'p', name: 'S / SOL', dex: null, reserveUsd: 10_000, volume24hUsd: 0, baseIsToken: true, url: '' }
+    const [r] = buildHoldings(raw, meta, new Map([['S', 1]]), new Map([['S', pool]]))
+    expect(r).toMatchObject({ valueUsd: 1e6, liquidValueUsd: 5000, illiquid: true })
+  })
+  it('prefers pools where the mint is the base token', () => {
+    const p = (addr: string, reserve: string, base: string): CgPool => ({
+      ...pool(addr, reserve),
+      relationships: { base_token: { data: { id: `solana_${base}`, type: 'token' } } },
+    })
+    // junk "X / SOL" pool with a huge misreported reserve must lose to SOL / USDC
+    expect(pickDeepest([p('junk', '2000000000', 'X'), p('solusdc', '50000000', 'SOL')], 'SOL')?.address).toBe('solusdc')
   })
 })

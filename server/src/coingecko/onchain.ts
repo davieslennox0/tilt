@@ -63,8 +63,12 @@ const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.lengt
 // --- Calls --------------------------------------------------------------------
 
 /** Batch token metadata. Returns a map keyed by mint; absent mints are not indexed ("dark"). */
-export async function tokensMulti(cg: CoinGecko, mints: string[]): Promise<Map<string, CgToken>> {
+export async function tokensMulti(
+  cg: CoinGecko,
+  mints: string[],
+): Promise<{ tokens: Map<string, CgToken>; pools: Map<string, CgPool> }> {
   const out = new Map<string, CgToken>()
+  const pools = new Map<string, CgPool>()
   await Promise.all(
     chunk(mints, MULTI_BATCH).map(async (batch) => {
       try {
@@ -73,13 +77,14 @@ export async function tokensMulti(cg: CoinGecko, mints: string[]): Promise<Map<s
           `/onchain/networks/solana/tokens/multi/${batch.join(',')}?include=top_pools`,
         )
         for (const t of r.data ?? []) out.set(t.attributes.address, t)
+        for (const p of r.included ?? []) if (p.type === 'pool') pools.set(p.id, p)
       } catch (e) {
         // 404 => none of the batch is indexed; leave them dark.
         if (!(e instanceof CoinGeckoError && e.status === 404)) throw e
       }
     }),
   )
-  return out
+  return { tokens: out, pools }
 }
 
 /** Batch USD prices. Lookup is case-insensitive defensively: keys come back as CoinGecko stores them. */
@@ -115,9 +120,17 @@ export async function deepestPool(cg: CoinGecko, mint: string): Promise<PoolSumm
   return pickDeepest(r.data ?? [], mint)
 }
 
+/**
+ * Deepest pool by reserve_in_usd, preferring pools where `mint` is the base token.
+ * Without that preference, a junk pool quoted in SOL (e.g. "XYZ / SOL" with a
+ * misreported reserve) can win for SOL itself.
+ */
 export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
+  const isBase = (p: CgPool) => p.relationships?.base_token?.data.id === `solana_${mint}`
+  const based = pools.filter(isBase)
+  const candidates = based.length ? based : pools
   let best: CgPool | null = null
-  for (const p of pools) if (!best || num(p.attributes.reserve_in_usd) > num(best.attributes.reserve_in_usd)) best = p
+  for (const p of candidates) if (!best || num(p.attributes.reserve_in_usd) > num(best.attributes.reserve_in_usd)) best = p
   if (!best) return null
   const a = best.attributes
   return {
@@ -126,7 +139,13 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
     dex: best.relationships?.dex?.data.id ?? null,
     reserveUsd: num(a.reserve_in_usd),
     volume24hUsd: num(a.volume_usd?.h24),
-    baseIsToken: best.relationships?.base_token?.data.id === `solana_${mint}`,
+    baseIsToken: isBase(best),
     url: `https://www.geckoterminal.com/solana/pools/${a.address}`,
   }
+}
+
+/** Deepest of the top_pools CoinGecko already included in a tokens/multi response (no extra calls). */
+export function deepestIncluded(token: CgToken, included: Map<string, CgPool>): PoolSummary | null {
+  const pools = (token.relationships?.top_pools?.data ?? []).map((r) => included.get(r.id)).filter((p): p is CgPool => !!p)
+  return pickDeepest(pools, token.attributes.address)
 }
