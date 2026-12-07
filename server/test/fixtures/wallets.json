@@ -1,0 +1,14 @@
+{
+  "demo": {
+    "owner": "2Vnno1tnQiVErfu8c1XFdw932Zeb8Zz3Qy7H17T65TsJ",
+    "note": "Retail-like demo fixture: 8 core holdings (USDC, SOL, cbBTC, JLP, WBTC, PUMP, STRK, AAPLx), 25 dust, ~$4.8k exit value as of 2026-12-07"
+  },
+  "demoAlt": {
+    "owner": "B1Gme9qAWujjZ97bsFS9T55hiu9gqdAYXJXRS9chovn2",
+    "note": "Alternate: 11 core holdings incl. SOL, PEPE, TSLAx and other stock tokens, ~$2.7k exit"
+  },
+  "stress": {
+    "owner": "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
+    "note": "Stress test: ~865 token accounts, 44 core / 821 dust"
+  }
+}
