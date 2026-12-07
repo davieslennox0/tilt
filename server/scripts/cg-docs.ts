@@ -1,5 +1,5 @@
 // Generates docs/coingecko-endpoints.md from src/coingecko/endpoints.ts
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { ENDPOINTS } from '../src/coingecko/endpoints.js'
 
 const ttl = (ms: number) => (ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`)
@@ -17,5 +17,6 @@ _Generated from \`server/src/coingecko/endpoints.ts\` by \`npm run cg:docs\`. Do
 |---|---|---|---|---|
 ${rows.join('\n')}
 `
+mkdirSync(new URL('../../docs/', import.meta.url), { recursive: true })
 writeFileSync(new URL('../../docs/coingecko-endpoints.md', import.meta.url), md)
 console.log(md)
