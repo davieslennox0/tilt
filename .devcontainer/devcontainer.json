@@ -1,6 +1,7 @@
 {
   "name": "tilt",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:1-20-bookworm",
+  "features": { "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" } },
   "postCreateCommand": "npm i -g eas-cli pm2",
   "forwardPorts": [8790]
 }
