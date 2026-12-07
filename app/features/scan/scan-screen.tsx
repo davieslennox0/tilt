@@ -44,7 +44,7 @@ export function ScanScreen({ owner }: { owner: string }) {
         <FlatList
           data={rows}
           keyExtractor={(h) => h.mint}
-          refreshControl={<RefreshControl refreshing={scan.isRefetching} onRefresh={() => scan.refetch()} tintColor={theme.accent} />}
+          refreshControl={<RefreshControl refreshing={scan.isRefetching} onRefresh={() => void scan.refetch()} tintColor={theme.accent} />}
           ListHeaderComponent={
             <View style={s.summary}>
               <Text style={s.muted}>Liquid value</Text>
