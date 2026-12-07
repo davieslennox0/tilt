@@ -8,3 +8,9 @@ dist/
 android/
 ios/
 *.apk
+# signing material: never commit
+credentials/
+*.jks
+*.keystore
+credentials.json
+store-assets/screenshots/*.png

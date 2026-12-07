@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tilt: your Solana portfolio as risk terrain</title>
+  <meta name="description" content="Tilt maps every token in your Solana wallet into a 3D risk terrain, then proposes hedges you execute with one swipe through Jupiter. Non-custodial. By Syketex Technologies.">
+  <meta property="og:title" content="Tilt: your Solana portfolio as risk terrain">
+  <meta property="og:description" content="Correlation, liquidity health and xStock drift for every token you hold. Swipe to hedge.">
+  <meta property="og:image" content="/banner.png">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="/">TILT</a>
+    <nav><a href="#how">How it works</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>See the risk you're actually holding.</h1>
+      <p class="lede">Tilt scans every token in your Solana wallet, from majors and xStocks to long-tail micro-caps, and renders it as a 3D risk terrain you steer with one thumb. Then it proposes hedges you execute with a single swipe.</p>
+      <div class="cta">
+        {{DOWNLOAD_CTA}}
+        <a class="btn ghost" href="#how">How it works</a>
+      </div>
+      <p class="note">Built for Solana Seeker and Android. Non-custodial: you sign every transaction in your own wallet.</p>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <svg viewBox="0 0 300 634" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="g1" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#4ade80" stop-opacity=".35"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></radialGradient>
+          <radialGradient id="g2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f5a524" stop-opacity=".5"/><stop offset="1" stop-color="#f5a524" stop-opacity="0"/></radialGradient>
+        </defs>
+        <text x="24" y="54" fill="#eef1f5" font-size="16" font-weight="800" letter-spacing="4">TILT</text>
+        <g font-size="10" fill="#8a93a0">
+          <rect x="24" y="72" width="252" height="26" rx="13" fill="#14171c" stroke="#262b33"/>
+          <text x="40" y="89">5m</text><text x="88" y="89">1h</text>
+          <rect x="124" y="75" width="48" height="20" rx="10" fill="#4ade80"/><text x="136" y="89" fill="#0b0d10" font-weight="700">24h</text>
+          <text x="190" y="89">7d</text><text x="236" y="89">30d</text>
+        </g>
+        <g stroke="#262b33" stroke-width="1" fill="none">
+          <path d="M10 330 Q 80 300 150 320 T 290 310"/><path d="M10 360 Q 90 330 150 350 T 290 345"/>
+          <path d="M10 390 Q 90 365 150 380 T 290 378"/><path d="M10 420 Q 90 400 150 410 T 290 410"/>
+        </g>
+        <circle cx="150" cy="240" r="120" fill="url(#g1)"/>
+        <g stroke="#4ade80" stroke-opacity=".5">
+          <line x1="110" y1="230" x2="190" y2="200" stroke-width="3"/>
+          <line x1="110" y1="230" x2="160" y2="300" stroke-width="1.5"/>
+          <line x1="190" y1="200" x2="230" y2="280" stroke-width="1"/>
+        </g>
+        <circle cx="110" cy="230" r="26" fill="#4ade80"/>
+        <circle cx="190" cy="200" r="18" fill="#86efac"/>
+        <circle cx="160" cy="300" r="14" fill="#facc15"/>
+        <circle cx="230" cy="280" r="30" fill="url(#g2)"/><circle cx="230" cy="280" r="11" fill="#f5a524"/>
+        <circle cx="70" cy="310" r="9" fill="#f87171"/>
+        <g font-size="9" fill="#0b0d10" font-weight="700" text-anchor="middle">
+          <text x="110" y="233">SOL</text><text x="190" y="203">BTC</text><text x="160" y="303">NVDAx</text>
+        </g>
+        <rect x="16" y="458" width="268" height="112" rx="16" fill="#14171c" stroke="#262b33"/>
+        <text x="32" y="484" fill="#eef1f5" font-size="12" font-weight="700">Trim the meme cluster</text>
+        <text x="32" y="502" fill="#8a93a0" font-size="10">3 tokens move together (ρ 0.82). Rotate 40%</text>
+        <text x="32" y="516" fill="#8a93a0" font-size="10">into USDC + SPYx.</text>
+        <text x="32" y="550" fill="#4ade80" font-size="10" font-weight="700">−31% volatility · 18 bps impact</text>
+        <text x="236" y="550" fill="#8a93a0" font-size="10">swipe ›</text>
+        <path d="M40 606 A 160 160 0 0 1 260 606" stroke="#262b33" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M40 606 A 160 160 0 0 1 150 586" stroke="#4ade80" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <circle cx="150" cy="586" r="9" fill="#eef1f5"/>
+      </svg>
+    </div>
+  </div>
+
+  <section>
+    <h2>What Tilt shows you</h2>
+    <div class="grid">
+      <div class="card"><h3>Risk terrain</h3><p>Each holding is a node. Height is volatility, size is weight, colour is liquidity health, and tethers show which tokens move together. Switch between 5m, 1h, 24h, 7d and 30d.</p></div>
+      <div class="card"><h3>Exit value, not just price</h3><p>Tilt prices every position at what you could actually sell it for, using the depth of its deepest pool and live Jupiter quotes. A big bag in a thin pool shows its real value.</p></div>
+      <div class="card"><h3>Correlation &amp; concentration</h3><p>A correlation matrix across your holdings, BTC and SOL, plus portfolio beta to SOL and a concentration score, so hidden clusters stand out.</p></div>
+      <div class="card"><h3>xStock drift</h3><p>For tokenized equities, Tilt compares the onchain pool price with the aggregated market price and flags drift, including when US markets are closed.</p></div>
+      <div class="card"><h3>Hedge cards</h3><p>An AI copilot proposes one to three concrete hedges with estimated impact and volatility reduction. Swipe right to review, left to dismiss.</p></div>
+      <div class="card"><h3>Execution that respects liquidity</h3><p>Normal exits go through Jupiter in one wallet prompt. Exits too large for the pool are split into a TWAP so you don't move the market against yourself.</p></div>
+    </div>
+  </section>
+
+  {{SCREENSHOTS}}
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><b>Connect</b> your wallet with Mobile Wallet Adapter. Tilt only reads your public address.</li>
+      <li><b>Scan</b>: Tilt reads your SPL and Token-2022 balances and pulls market and onchain DEX data from CoinGecko.</li>
+      <li><b>Explore</b> the terrain and drag the Degen ↔ Defensive slider to see projected volatility.</li>
+      <li><b>Hedge</b>: review a card, then approve the swap in your wallet. Tilt never holds your funds or keys.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Contact</h2>
+    <p>Tilt is built by <b>Syketex Technologies</b>. Questions, bug reports and data requests: {{CONTACT}}.</p>
+  </section>
+
+  <footer>
+    <div><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div>
+    <div>© 2026 Syketex Technologies</div>
+  </footer>
+</div>
+</body>
+</html>

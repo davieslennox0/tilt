@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy: Tilt</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><a class="logo" href="/">TILT</a><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav></header>
+  <main class="doc">
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated {{UPDATED}}</p>
+
+    <p>This policy explains what the Tilt app and its backend (operated by Syketex Technologies) collect, why, and how to have it deleted. Tilt is non-custodial and doesn't require an account.</p>
+
+    <h2>What we store</h2>
+    <table>
+      <tr><th>Data</th><th>Why</th><th>How long</th></tr>
+      <tr><td>Your wallet's public address</td><td>To read your token balances and, if you enable alerts, to monitor them.</td><td>While alerts are enabled, or until you ask us to delete it.</td></tr>
+      <tr><td>Expo push token (only if you enable notifications)</td><td>To send liquidity, drift and TWAP-tranche alerts to your device.</td><td>Until you disable notifications or ask us to delete it.</td></tr>
+      <tr><td>Cached market data (prices, pools, OHLCV)</td><td>To keep the app fast and within data-provider rate limits. Not personal data.</td><td>Minutes to hours; expires automatically.</td></tr>
+      <tr><td>TWAP schedules and executed swap signatures you create</td><td>To show progress in Activity and remind you when a tranche is due.</td><td>Until the schedule completes plus 30 days, or on request.</td></tr>
+      <tr><td>Standard server logs (IP address, request path, time)</td><td>Security and debugging.</td><td>Up to 14 days.</td></tr>
+    </table>
+
+    <h2>What we never collect</h2>
+    <ul>
+      <li>Private keys, seed phrases or wallet passwords. Signing happens entirely in your wallet app.</li>
+      <li>Identity documents. There's no KYC.</li>
+      <li>Your name, email or phone number, unless you email us.</li>
+      <li>Advertising identifiers. We don't sell or rent data and don't use ad trackers.</li>
+    </ul>
+
+    <h2>Public blockchain data</h2>
+    <p>Wallet balances and transactions on Solana are public. Tilt reads that public data; it doesn't make anything public that wasn't already.</p>
+
+    <h2>Third parties</h2>
+    <p>To compute metrics and prepare swaps, our backend sends token addresses, and for swap quotes the trade amounts, to <b>CoinGecko</b> (market data), <b>Jupiter</b> (quotes and swaps) and our Solana RPC provider. When you ask for hedge suggestions, an anonymized summary of your portfolio metrics, not your address, is sent to <b>Anthropic</b> (AI model provider). Push notifications are delivered through <b>Expo</b> and Google Firebase Cloud Messaging. Each provider processes data under its own privacy policy.</p>
+
+    <h2>Deletion and access</h2>
+    <p>To have your wallet address, push token and any TWAP or activity records deleted, or to ask what we hold for an address, email {{CONTACT}} from any address and include the wallet's public key. We'll confirm within 30 days. You can also turn off notifications in the app at any time, which removes your push token from our server.</p>
+
+    <h2>Security</h2>
+    <p>Data is stored on servers we operate, over encrypted HTTPS, with access limited to the team running Tilt. Third-party API keys never leave the backend.</p>
+
+    <h2>Children</h2>
+    <p>Tilt isn't directed at anyone under 18.</p>
+
+    <h2>Changes</h2>
+    <p>We'll post updates on this page with a new date.</p>
+
+    <h2>Contact</h2>
+    <p>Syketex Technologies: {{CONTACT}}</p>
+  </main>
+  <footer><div><a href="/">Home</a><a href="/terms">Terms of Service</a></div><div>© 2026 Syketex Technologies</div></footer>
+</div>
+</body>
+</html>

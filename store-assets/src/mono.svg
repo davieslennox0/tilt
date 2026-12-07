@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><g transform="translate(256 256) scale(0.62) translate(-256 -256)">
+  <!-- Tilt mark: tilted risk terrain (contours) with three correlated nodes -->
+  <g transform="rotate(-14 256 256)">
+    <g fill="none" stroke-linecap="round">
+      <path d="M86 330 C 160 292 236 300 300 318 S 410 330 432 316" stroke="#ffffff" stroke-width="10"/>
+      <path d="M96 372 C 170 340 240 346 304 360 S 404 372 420 362" stroke="#ffffff" stroke-width="10"/>
+      <path d="M112 410 C 180 384 246 388 304 398 S 392 408 404 402" stroke="#ffffff" stroke-width="10"/>
+    </g>
+    <g stroke="#ffffff" stroke-linecap="round">
+      <line x1="196" y1="246" x2="330" y2="196" stroke-width="16" stroke-opacity=".85"/>
+      <line x1="196" y1="246" x2="282" y2="318" stroke-width="9" stroke-opacity=".55"/>
+    </g>
+    <circle cx="196" cy="246" r="62" fill="#ffffff"/>
+    <circle cx="330" cy="196" r="40" fill="#ffffff"/>
+    <circle cx="282" cy="318" r="26" fill="#ffffff"/>
+  </g>
+</g></svg>

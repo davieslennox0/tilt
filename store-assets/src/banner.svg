@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">
+  <defs>
+    <radialGradient id="glow" cx="28%" cy="50%" r="45%"><stop offset="0" stop-color="#4ade80" stop-opacity=".18"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1200" height="600" fill="#0b0d10"/>
+  <rect width="1200" height="600" fill="url(#glow)"/>
+  <g fill="none" stroke="#14231a" stroke-width="2">
+    <path d="M0 470 C 200 430 400 450 600 470 S 1000 490 1200 455"/>
+    <path d="M0 505 C 220 470 420 488 620 505 S 1000 520 1200 495"/>
+    <path d="M0 540 C 240 510 440 526 640 540 S 1000 552 1200 532"/>
+  </g>
+  <g transform="translate(70 44) scale(1.0)">
+  <!-- Tilt mark: tilted risk terrain (contours) with three correlated nodes -->
+  <g transform="rotate(-14 256 256)">
+    <g fill="none" stroke-linecap="round">
+      <path d="M86 330 C 160 292 236 300 300 318 S 410 330 432 316" stroke="#1f3a2a" stroke-width="10"/>
+      <path d="M96 372 C 170 340 240 346 304 360 S 404 372 420 362" stroke="#1a2e23" stroke-width="10"/>
+      <path d="M112 410 C 180 384 246 388 304 398 S 392 408 404 402" stroke="#16261d" stroke-width="10"/>
+    </g>
+    <g stroke="#4ade80" stroke-linecap="round">
+      <line x1="196" y1="246" x2="330" y2="196" stroke-width="16" stroke-opacity=".85"/>
+      <line x1="196" y1="246" x2="282" y2="318" stroke-width="9" stroke-opacity=".55"/>
+    </g>
+    <circle cx="196" cy="246" r="62" fill="#4ade80"/>
+    <circle cx="330" cy="196" r="40" fill="#bbf7d0"/>
+    <circle cx="282" cy="318" r="26" fill="#f5a524"/>
+  </g>
+
+  </g>
+  <text x="600" y="282" fill="#eef1f5" font-family="DejaVu Sans" font-weight="bold" font-size="120" letter-spacing="26">TILT</text>
+  <text x="604" y="344" fill="#8a93a0" font-family="DejaVu Sans" font-size="30">Your Solana portfolio as risk terrain.</text>
+  <text x="604" y="390" fill="#8a93a0" font-family="DejaVu Sans" font-size="30">Swipe to hedge.</text>
+  <text x="604" y="470" fill="#4ade80" font-family="DejaVu Sans" font-weight="bold" font-size="20" letter-spacing="3">BY SYKETEX TECHNOLOGIES</text>
+</svg>
