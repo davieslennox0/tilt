@@ -1,5 +1,7 @@
-import React from 'react'
-import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { TwapRow } from '@/features/twap/twap-ui'
+import { useTwaps } from '@/features/twap/use-twap'
 import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
 import { theme } from '@/constants/theme'
@@ -28,8 +30,18 @@ const LABEL: Record<string, string> = {
   alert: 'Alert',
 }
 
-export function ActivityScreen({ owner, onBack }: { owner: string; onBack: () => void }) {
+export type ActivityTab = 'all' | 'alerts' | 'twap'
+const TABS: { id: ActivityTab; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'alerts', label: 'Alerts' },
+  { id: 'twap', label: 'TWAP' },
+]
+
+export function ActivityScreen({ owner, onBack, initialTab = 'all' }: { owner: string; onBack: () => void; initialTab?: ActivityTab }) {
   const q = useActivity(owner)
+  const twaps = useTwaps(owner)
+  const [tab, setTab] = useState<ActivityTab>(initialTab)
+  const items = tab === 'alerts' ? (q.data ?? []).filter((i) => i.kind === 'alert') : (q.data ?? [])
   return (
     <View style={s.screen}>
       <View style={s.header}>
@@ -38,11 +50,26 @@ export function ActivityScreen({ owner, onBack }: { owner: string; onBack: () =>
           <Text style={s.ghostText}>Terrain</Text>
         </Pressable>
       </View>
-      {q.isLoading ? (
+      <View style={s.tabs}>
+        {TABS.map((t) => (
+          <Pressable key={t.id} onPress={() => setTab(t.id)} style={[s.tab, tab === t.id && s.tabOn]}>
+            <Text style={[s.tabText, tab === t.id && s.tabTextOn]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'twap' ? (
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+          {(twaps.data ?? []).length === 0 ? (
+            <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>No TWAP plans. Swipe a TWAP card on the terrain to start one.</Text>
+          ) : (
+            (twaps.data ?? []).map((t) => <TwapRow key={t.id} owner={owner} t={t} />)
+          )}
+        </ScrollView>
+      ) : q.isLoading ? (
         <ActivityIndicator color={theme.accent} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
-          data={q.data ?? []}
+          data={items}
           keyExtractor={(i) => String(i.id)}
           refreshControl={
             <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={theme.muted} />
@@ -94,4 +121,9 @@ const s = StyleSheet.create({
   kind: { color: theme.text, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
   sig: { color: theme.accent, fontSize: 12 },
+  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  tab: { borderWidth: 1, borderColor: theme.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  tabOn: { backgroundColor: theme.accent, borderColor: theme.accent },
+  tabText: { color: theme.muted, fontSize: 12, fontWeight: '600' },
+  tabTextOn: { color: theme.bg },
 })

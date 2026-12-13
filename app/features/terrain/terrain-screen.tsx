@@ -27,6 +27,7 @@ import { Label, Orbit, Picker, SceneNode, TerrainScene } from './terrain-scene'
 import { ArcSlider, TimeframeControl } from './controls'
 import { NodeSheet } from './node-sheet'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
+import { TwapBanner, TwapConfirm } from '@/features/twap/twap-ui'
 import type { Card } from '@/features/copilot/copilot-types'
 
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 2 })}`
@@ -53,15 +54,18 @@ export function TerrainScreen({
   onShowList,
   onShowActivity,
   onTwap,
+  pushToken = null,
 }: {
   owner: string
   onShowList: () => void
   onShowActivity: () => void
   onTwap?: (c: Card) => void
+  pushToken?: string | null
 }) {
   const [tf, setTf] = useState<Timeframe>('24h')
   const [slider, setSlider] = useState(0.5)
   const [selected, setSelected] = useState<number | null>(null)
+  const [twapCard, setTwapCard] = useState<Card | null>(null)
   const [labels, setLabels] = useState<Label[]>([])
   const [size, setSize] = useState({ w: 1, h: 1 })
   const risk = useRisk(owner, tf)
@@ -233,7 +237,9 @@ export function TerrainScreen({
         )}
       </View>
 
-      <CopilotStrip owner={owner} tf={tf} onTwap={onTwap} />
+      <TwapBanner owner={owner} onOpen={onShowActivity} />
+      <CopilotStrip owner={owner} tf={tf} onTwap={onTwap ?? setTwapCard} />
+      <TwapConfirm owner={owner} card={twapCard} pushToken={pushToken} onClose={() => setTwapCard(null)} />
 
       <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
 
