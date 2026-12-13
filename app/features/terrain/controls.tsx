@@ -85,11 +85,16 @@ export function ArcSlider({
             Array.from({ length: ARC_DOTS }, (_, k) => {
               const t = k / (ARC_DOTS - 1)
               const p = point(t)
-              const on = Math.abs(t - value) < 0.5 / (ARC_DOTS - 1) + 1e-9 || (value >= 0.5 ? t >= 0.5 && t <= value : t <= 0.5 && t >= value)
+              const on =
+                Math.abs(t - value) < 0.5 / (ARC_DOTS - 1) + 1e-9 ||
+                (value >= 0.5 ? t >= 0.5 && t <= value : t <= 0.5 && t >= value)
               return (
                 <View
                   key={k}
-                  style={[s.dot, { left: p.x - 2.5, top: p.y - 2.5, backgroundColor: on ? ZONE_COLORS[zoneOf(t)] : theme.line }]}
+                  style={[
+                    s.dot,
+                    { left: p.x - 2.5, top: p.y - 2.5, backgroundColor: on ? ZONE_COLORS[zoneOf(t)] : theme.line },
+                  ]}
                 />
               )
             })}
@@ -101,7 +106,14 @@ export function ArcSlider({
 }
 
 const s = StyleSheet.create({
-  seg: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, borderWidth: 1, borderColor: theme.line, padding: 3 },
+  seg: {
+    flexDirection: 'row',
+    backgroundColor: theme.card,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.line,
+    padding: 3,
+  },
   segItem: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 999 },
   segActive: { backgroundColor: theme.accent },
   segText: { color: theme.muted, fontSize: 13, fontWeight: '600' },

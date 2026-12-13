@@ -53,7 +53,13 @@ export type RiskResult = {
   other: { count: number; exitUsd: number; weight: number }
   assets: AssetRisk[]
   benchmarks: { id: string; mint: string; vol: number | null; volAnn: number | null; observed: number }[]
-  matrix: { ids: string[]; rho: (number | null)[][]; cov: (number | null)[][]; n: number[][]; minConfidentSamples: number }
+  matrix: {
+    ids: string[]
+    rho: (number | null)[][]
+    cov: (number | null)[][]
+    n: number[][]
+    minConfidentSamples: number
+  }
   portfolio: {
     betaToSol: number | null
     betaSamples: number

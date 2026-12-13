@@ -81,7 +81,21 @@ describe('slider', () => {
     for (let i = 1; i < pv.length; i++) expect(pv[i]).toBeLessThan(pv[i - 1])
   })
   it('covAccessor falls back to ρσσ when covariance is missing', () => {
-    const r = { matrix: { ids: ['A', 'B'], rho: [[1, 0.5], [0.5, 1]], cov: [[0.04, null], [null, 0.01]], n: [], minConfidentSamples: 30 } }
+    const r = {
+      matrix: {
+        ids: ['A', 'B'],
+        rho: [
+          [1, 0.5],
+          [0.5, 1],
+        ],
+        cov: [
+          [0.04, null],
+          [null, 0.01],
+        ],
+        n: [],
+        minConfidentSamples: 30,
+      },
+    }
     const c = covAccessor(r, [
       { mint: 'A', vol: 0.2 },
       { mint: 'B', vol: 0.1 },

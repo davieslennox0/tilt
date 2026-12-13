@@ -67,7 +67,10 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
     const solIdx = r.matrix.ids.indexOf('SOL')
     return {
       assets,
-      pos: layout(assets.map((a) => a.mint), rho),
+      pos: layout(
+        assets.map((a) => a.mint),
+        rho,
+      ),
       tethers: buildTethers(assets.length, rho),
       cov: covAccessor(r, assets),
       rhoSol: assets.map((_, i) => (idx[i] < 0 || solIdx < 0 ? null : (r.matrix.rho[idx[i]]?.[solIdx] ?? null))),
@@ -137,7 +140,9 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={s.muted}>Projected vol</Text>
           <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>{pct(view?.projected)}</Text>
-          {view && Math.abs(view.projected - view.current) > 0.005 && <Text style={s.muted}>now {pct(view.current)}</Text>}
+          {view && Math.abs(view.projected - view.current) > 0.005 && (
+            <Text style={s.muted}>now {pct(view.current)}</Text>
+          )}
         </View>
       </View>
 
@@ -145,7 +150,10 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
         <TimeframeControl value={tf} onChange={(t) => (setTf(t), setSelected(null))} />
       </View>
 
-      <View style={s.canvasWrap} onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <View
+        style={s.canvasWrap}
+        onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      >
         {view && base && view.nodes.length > 0 ? (
           <GestureDetector gesture={gestures}>
             <View style={{ flex: 1 }}>
@@ -161,7 +169,12 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
               />
               {labels.map((l) =>
                 l.visible && base.assets[l.i] ? (
-                  <Text key={l.i} pointerEvents="none" style={[s.label, { left: l.x - 40, top: l.y - 10 }]} numberOfLines={1}>
+                  <Text
+                    key={l.i}
+                    pointerEvents="none"
+                    style={[s.label, { left: l.x - 40, top: l.y - 10 }]}
+                    numberOfLines={1}
+                  >
                     {base.assets[l.i].symbol}
                   </Text>
                 ) : null,
@@ -193,7 +206,9 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
             <Text style={s.chip}>{r.label}</Text>
             {r.portfolio.betaToSol != null && <Text style={s.chip}>β SOL {r.portfolio.betaToSol.toFixed(2)}</Text>}
             <Text style={s.chip}>Eff. N {r.portfolio.effectiveN.toFixed(1)}</Text>
-            {r.xstocks.some((x) => x.flagged) && <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>xStock drift</Text>}
+            {r.xstocks.some((x) => x.flagged) && (
+              <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>xStock drift</Text>
+            )}
             {r.other.count + r.dust.count > 0 && (
               <Pressable onPress={onShowList}>
                 <Text style={s.chip}>+{r.other.count + r.dust.count} other / dust ›</Text>
@@ -217,7 +232,13 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg, gap: 10 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   brand: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: 4 },
   vol: { color: theme.text, fontSize: 22, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },

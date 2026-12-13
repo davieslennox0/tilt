@@ -15,7 +15,11 @@ export const WORLD = 5.5 // layout radius in world units
  * descent from a deterministic circular seed (biggest weight first), so the same
  * data always yields the same picture. Unknown ρ counts as uncorrelated.
  */
-export function layout(ids: string[], rho: (i: number, j: number) => number | null, iterations = 300): [number, number][] {
+export function layout(
+  ids: string[],
+  rho: (i: number, j: number) => number | null,
+  iterations = 300,
+): [number, number][] {
   const n = ids.length
   if (n === 0) return []
   if (n === 1) return [[0, 0]]
@@ -26,7 +30,7 @@ export function layout(ids: string[], rho: (i: number, j: number) => number | nu
   })
   const target = (i: number, j: number) => {
     const r = rho(i, j)
-    return 0.35 + 1.65 * (1 - (r == null ? 0 : r)) / 2 // ρ=1 → 0.35, ρ=0 → 1.18, ρ=−1 → 2
+    return 0.35 + (1.65 * (1 - (r == null ? 0 : r))) / 2 // ρ=1 → 0.35, ρ=0 → 1.18, ρ=−1 → 2
   }
   for (let it = 0; it < iterations; it++) {
     const lr = 0.08 * (1 - it / iterations) + 0.01
@@ -91,7 +95,8 @@ export function tethers(n: number, rho: (i: number, j: number) => number | null)
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
       const r = rho(i, j)
-      if (r != null && Math.abs(r) > TETHER_MIN_RHO) out.push({ i, j, rho: r, strength: (Math.abs(r) - TETHER_MIN_RHO) / (1 - TETHER_MIN_RHO) })
+      if (r != null && Math.abs(r) > TETHER_MIN_RHO)
+        out.push({ i, j, rho: r, strength: (Math.abs(r) - TETHER_MIN_RHO) / (1 - TETHER_MIN_RHO) })
     }
   return out
 }

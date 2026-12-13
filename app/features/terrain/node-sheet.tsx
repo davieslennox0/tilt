@@ -45,7 +45,11 @@ export function NodeSheet({
               <Stat label="Volatility (ann.)" value={pct(asset.volAnn, 0)} />
               <Stat label="ρ to SOL" value={rhoSol == null ? '—' : rhoSol.toFixed(2)} />
               <Stat label="Volume momentum" value={asset.momentum == null ? '—' : `${asset.momentum.toFixed(2)}×`} />
-              <Stat label="Liquidity health" value={`${L.score}/100`} tone={L.score >= 70 ? 'good' : L.score >= 40 ? 'warn' : 'bad'} />
+              <Stat
+                label="Liquidity health"
+                value={`${L.score}/100`}
+                tone={L.score >= 70 ? 'good' : L.score >= 40 ? 'warn' : 'bad'}
+              />
               <Stat label={`Exit impact (${L.impactSource})`} value={pct(L.impact, 2)} />
               <Stat label="Pool depth" value={usd(L.reserveUsd)} />
               <Stat label="Reserve Δ 1h" value={pct(L.reserveChange['1h'])} />
@@ -99,7 +103,8 @@ export function NodeSheet({
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'warn' | 'bad' }) {
-  const color = tone === 'good' ? theme.accent : tone === 'warn' ? theme.warn : tone === 'bad' ? theme.danger : theme.text
+  const color =
+    tone === 'good' ? theme.accent : tone === 'warn' ? theme.warn : tone === 'bad' ? theme.danger : theme.text
   return (
     <View style={s.stat}>
       <Text style={s.muted}>{label}</Text>
@@ -124,7 +129,14 @@ const s = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 8,
   },
-  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: theme.line, marginBottom: 12 },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: theme.line,
+    marginBottom: 12,
+  },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   symbol: { color: theme.text, fontSize: 24, fontWeight: '800' },
   big: { color: theme.text, fontSize: 22, fontWeight: '700' },
