@@ -16,7 +16,8 @@ export type ListedAsset = {
   reserveUsd: number
 }
 
-const depth = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}k`)
+const depth = (n: number) =>
+  n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}k`
 
 function useAssetSearch(q: string, enabled: boolean) {
   return useQuery({
@@ -55,6 +56,8 @@ export function AssetSearch({
     return () => clearTimeout(t)
   }, [text])
   const search = useAssetSearch(q, visible)
+  // never show the previous word's matches as if they answered this one
+  const typing = text.trim() !== q || (search.isPlaceholderData && search.isFetching)
   const full = picks.length >= MAX_PICKS
 
   return (
@@ -83,7 +86,7 @@ export function AssetSearch({
               ? 'Tap an asset to view it on the terrain.'
               : 'Popular Solana assets, then stocks. Tap one to view it on the terrain.'}
         </Text>
-        {search.isLoading ? (
+        {search.isLoading || typing ? (
           <View style={s.center}>
             <ActivityIndicator color={theme.accent} />
           </View>

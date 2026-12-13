@@ -11,6 +11,10 @@ describe('rankMatches', () => {
     expect(rankMatches(index, 'jup', 10).map((x) => x.symbol)).toEqual(['JUP', 'JUPSOL'])
     expect(rankMatches(index, 'bonk', 10).map((x) => x.symbol)).toEqual(['BONK', 'CAT'])
   })
+  it('lets popular assets win ties', () => {
+    const p = [l('PAAA', 'A'), l('PYTH', 'Pyth Network')]
+    expect(rankMatches(p, 'p', 1, ['m-Pyth Network'])[0].symbol).toBe('PYTH')
+  })
   it('finds an xStock by ticker without the x, and any token by mint', () => {
     expect(rankMatches(index, 'NVDA', 10)[0].symbol).toBe('NVDAx')
     expect(rankMatches(index, 'm-Bonk', 10)[0].symbol).toBe('BONK')

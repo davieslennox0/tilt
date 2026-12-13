@@ -11,7 +11,7 @@ import { ExecResult, useCards } from './use-copilot'
 const THRESHOLD = 110
 
 /**
- * One hedge card at a time. Swipe right to open the confirm sheet, swipe left to skip.
+ * One hedge card at a time. Tap or swipe right to open the confirm sheet, swipe left to skip.
  * TWAP cards hand off to `onTwap`.
  */
 export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timeframe; onTwap?: (c: Card) => void }) {
@@ -113,6 +113,12 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
       </View>
       <GestureDetector gesture={pan}>
         <Animated.View style={[s.card, { transform: [{ translateX: x }, { rotate }] }]}>
+          <Pressable
+            style={{ gap: 6 }}
+            accessibilityRole="button"
+            accessibilityHint="Opens the details to review before anything is traded"
+            onPress={() => act(card)}
+          >
           <View style={s.row}>
             <Text style={s.headline} numberOfLines={1}>
               {card.headline}
@@ -137,12 +143,13 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
               {queue.length > 1 ? `1 of ${queue.length}` : ''} {cards.data?.source === 'rules' ? '· rules' : ''}
             </Text>
           </View>
+          </Pressable>
         </Animated.View>
       </GestureDetector>
       {toast ? (
         <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text>
       ) : (
-        <Text style={s.hint}>Swipe → to review · ← to skip</Text>
+        <Text style={s.hint}>Tap or swipe → to review · ← to skip</Text>
       )}
       {confirming && (
         <ConfirmSheet

@@ -18,8 +18,13 @@ type CoinMarket = { id: string; symbol: string; name: string; market_cap: number
 /** Dollar and euro tokens barely move, so they have no place on a candle map. */
 export const isCashLike = (symbol: string) => /usd|eurc?$/i.test(symbol)
 
-/** Best match first: exact symbol, symbol prefix, name prefix, then anywhere. A full mint address also matches. */
-export function rankMatches(index: Listed[], query: string, limit: number): Listed[] {
+/**
+ * Best match first: exact symbol, symbol prefix, name prefix, then anywhere; `popular` mints (in order) win ties.
+ * A full mint address also matches.
+ */
+export function rankMatches(index: Listed[], query: string, limit: number, popular: string[] = []): Listed[] {
+  const place = new Map(popular.map((m, i) => [m, i]))
+  const tie = (x: Listed) => place.get(x.mint) ?? popular.length
   const q = query.trim().toLowerCase()
   if (!q) return []
   const score = (x: Listed) => {
@@ -38,7 +43,7 @@ export function rankMatches(index: Listed[], query: string, limit: number): List
   return index
     .map((x) => ({ x, s: score(x) }))
     .filter((r): r is { x: Listed; s: number } => r.s != null)
-    .sort((a, b) => a.s - b.s || a.x.name.length - b.x.name.length)
+    .sort((a, b) => a.s - b.s || tie(a.x) - tie(b.x) || a.x.name.length - b.x.name.length)
     .slice(0, limit)
     .map((r) => r.x)
 }
@@ -88,7 +93,16 @@ export class Catalog {
   }
 
   async search(query: string): Promise<ListedAsset[]> {
-    return this.withMarkets(rankMatches(await this.listed(), query, 30))
+    // the browse list only helps the order, so searching still works without it
+    const popular = await this.browse().catch(() => [])
+    return this.withMarkets(
+      rankMatches(
+        await this.listed(),
+        query,
+        30,
+        popular.map((x) => x.mint),
+      ),
+    )
   }
 
   /** What the list shows before anything is typed: Solana coins by market cap, then xStocks by depth. */
