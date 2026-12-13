@@ -9,6 +9,8 @@ import { ConfirmSheet } from './confirm-sheet'
 import { ExecResult, useCards } from './use-copilot'
 
 const THRESHOLD = 110
+/** A quick flick counts even if it's short (points, points per second). */
+const FLICK = { distance: 30, velocity: 500 }
 
 /**
  * One hedge card at a time. Tap or swipe right to open the confirm sheet, swipe left to skip.
@@ -63,9 +65,14 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
     onDeactivate: (e) => {
       armed.current = 0
       if (!card) return reset()
-      if (e.translationX > THRESHOLD) act(card)
-      else if (e.translationX < -THRESHOLD) skip(() => setSkipped((s) => [...s, card.id]))
-      else reset()
+      const far = Math.abs(e.translationX) > THRESHOLD
+      const flick =
+        Math.abs(e.translationX) > FLICK.distance &&
+        Math.abs(e.velocityX) > FLICK.velocity &&
+        e.velocityX * e.translationX > 0
+      if (e.canceled || !(far || flick)) reset()
+      else if (e.translationX > 0) act(card)
+      else skip(() => setSkipped((s) => [...s, card.id]))
     },
   })
 
