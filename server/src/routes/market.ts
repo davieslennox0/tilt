@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { deepestIncluded, deepestPool, PoolSummary, tokensMulti } from '../coingecko/onchain.js'
 import type { TieredCache } from '../lib/cache.js'
+import { Catalog } from '../market/catalog.js'
 import { windowCandle } from '../market/candle.js'
 import { barSeconds, fetchBars, isTimeframe, Timeframe, TIMEFRAMES } from '../market/ohlcv.js'
 import { cpmmImpact, cpmmSafeMaxUsd, liquidityHealth } from '../risk/liquidity.js'
@@ -18,9 +19,9 @@ import {
   volumeMomentum,
 } from '../risk/stats.js'
 import { computeDrift, loadRegistry, simplePrices, usMarketOpen } from '../risk/xstock.js'
-import { WSOL_MINT } from '../solana/rpc.js'
+import { isPubkey, WSOL_MINT } from '../solana/rpc.js'
 import type { ReserveHistory } from '../store/reserves.js'
-import { BENCHMARKS, CBBTC_MINT } from './risk.js'
+import { BENCHMARKS, CBBTC_MINT, MAX_NODES } from './risk.js'
 
 /** CoinGecko lists 800+ Solana xStocks; only a couple of dozen have a pool worth trading. */
 export const XSTOCK_COUNT = 14
@@ -42,6 +43,23 @@ const CRYPTO = [
 ]
 
 export type MarketToken = { mint: string; symbol: string; kind: 'xstock' | 'crypto' }
+
+export const MAX_PICKS = 10
+
+/** The user's picks always make the map; the shallowest default xStocks give up their places. */
+export function withPicks(base: MarketToken[], picks: MarketToken[]): MarketToken[] {
+  const fresh = picks.filter((p) => !base.some((b) => b.mint === p.mint))
+  const spare = base.length + fresh.length - MAX_NODES
+  if (spare <= 0) return [...fresh, ...base]
+  const picked = new Set(picks.map((p) => p.mint))
+  const drop = new Set(
+    base
+      .filter((b) => b.kind === 'xstock' && !picked.has(b.mint))
+      .slice(-spare)
+      .map((b) => b.mint),
+  )
+  return [...fresh, ...base.filter((b) => !drop.has(b.mint))].slice(0, MAX_NODES)
+}
 
 /** Deepest first, dropping pools too thin to trade. */
 export function rankXstocks(rows: { mint: string; symbol: string; pool: PoolSummary | null }[]): MarketToken[] {
@@ -67,6 +85,7 @@ export function marketRoutes(
   deps: { cg: CoinGecko; cache: TieredCache; reserves?: ReserveHistory },
 ) {
   const { cg, cache, reserves } = deps
+  const catalog = new Catalog(cg, cache)
 
   const universe = () =>
     cache.wrap<MarketToken[]>('market:universe:v1', 6 * 60 * 60_000, async () => {
@@ -83,8 +102,8 @@ export function marketRoutes(
       return [...ranked, ...CRYPTO.map((c) => ({ ...c, kind: 'crypto' as const }))]
     })
 
-  async function compute(tf: Timeframe) {
-    const tokens = await universe()
+  async function compute(tf: Timeframe, picks: MarketToken[]) {
+    const tokens = withPicks(await universe(), picks)
     const step = barSeconds(tf)
     const grid = makeGrid(Date.now() / 1000, step, TIMEFRAMES[tf].limit)
     const annual = Math.sqrt(SECONDS_PER_YEAR / step)
@@ -185,14 +204,32 @@ export function marketRoutes(
     }
   }
 
-  app.get<{ Querystring: { tf?: string } }>('/market/risk', async (req, reply) => {
+  app.get<{ Querystring: { q?: string } }>('/market/search', async (req, reply) => {
+    const q = (req.query.q ?? '').trim().slice(0, 64)
+    try {
+      return { assets: q ? await catalog.search(q) : await catalog.browse() }
+    } catch (e) {
+      req.log.error(e)
+      const gated = e instanceof CoinGeckoError && e.gated
+      return reply.code(502).send({ error: gated ? 'coingecko_gated' : 'search_unavailable' })
+    }
+  })
+
+  app.get<{ Querystring: { tf?: string; add?: string } }>('/market/risk', async (req, reply) => {
     const tf = req.query.tf ?? '24h'
     if (!isTimeframe(tf)) return reply.code(400).send({ error: 'invalid_tf', allowed: Object.keys(TIMEFRAMES) })
+    const add = [...new Set((req.query.add ?? '').split(',').filter(Boolean))].sort()
+    if (add.length > MAX_PICKS || !add.every(isPubkey))
+      return reply.code(400).send({ error: 'invalid_add', max: MAX_PICKS })
     try {
+      // only CoinGecko-listed tokens can be charted; unknown ones are ignored
+      const picks = (await Promise.all(add.map((m) => catalog.get(m)))).filter((x) => x != null)
       // Same answer for everyone, so one computation a minute serves all users.
       // Keyed by the current bar, so the first request after a rollover rebuilds the candles.
       const bar = Math.floor(Date.now() / 1000 / barSeconds(tf))
-      return await cache.wrap(`market:risk:v2:${tf}:${bar}`, 60_000, () => compute(tf))
+      return await cache.wrap(`market:risk:v2:${tf}:${bar}:${picks.map((p) => p.mint).join()}`, 60_000, () =>
+        compute(tf, picks),
+      )
     } catch (e) {
       req.log.error(e)
       if (e instanceof CoinGeckoError)

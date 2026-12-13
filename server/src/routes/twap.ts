@@ -111,7 +111,7 @@ export function twapRoutes(
     const r = await buildAction(deps, t.owner, action, TWAP_MAX_SLICE_IMPACT)
     if (!r.ok) return reply.code(r.status).send(r.body)
     deps.twaps.setPending(t.id, Object.fromEntries(Object.entries(sold).map(([m, v]) => [m, v.toString()])))
-    return { owner: t.owner, cardId: t.cardId, twapId: t.id, slice: t.done + 1, slices: t.slices, legs: r.legs, errors: r.errors, expiresAt: r.expiresAt, minContextSlot: r.minContextSlot }
+    return { owner: t.owner, cardId: t.cardId, twapId: t.id, slice: t.done + 1, slices: t.slices, legs: r.legs, errors: r.errors, expiresAt: r.expiresAt, serverNow: Date.now(), minContextSlot: r.minContextSlot }
   })
 
   app.post<{ Params: { id: string } }>('/twap/:id/report', async (req, reply) => {

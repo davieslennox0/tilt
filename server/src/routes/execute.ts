@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { TieredCache } from '../lib/cache.js'
 import { CoinGecko } from '../coingecko/client.js'
 import { Jupiter } from '../jupiter/client.js'
+import { tokensMulti } from '../coingecko/onchain.js'
 import { loadRegistry } from '../risk/xstock.js'
 import { isPubkey, SolanaRpc } from '../solana/rpc.js'
 import { buildAllowlist } from '../copilot/cards.js'
@@ -146,7 +147,12 @@ export function executeRoutes(
     const { owner, action, mode, cardId } = parsed.data
     if (mode === 'twap') return reply.code(409).send({ error: 'use_twap_endpoint', endpoint: '/twap/create' })
 
-    const r = await buildAction(deps, owner, action)
+    const mints = [...new Set([...action.sells, ...action.buys].map((x) => x.mint))]
+    const [r, meta] = await Promise.all([
+      buildAction(deps, owner, action),
+      // only for showing amounts on the confirm sheet, so a failure here must not block the swap
+      tokensMulti(deps.cg, mints).catch(() => null),
+    ])
     if (!r.ok) return reply.code(r.status).send(r.body)
     const { legs: built, errors, minContextSlot, expiresAt } = r
     deps.activity.add({
@@ -159,8 +165,10 @@ export function executeRoutes(
       owner,
       cardId: cardId ?? null,
       legs: built,
+      decimals: Object.fromEntries(mints.map((m) => [m, meta?.tokens.get(m)?.attributes.decimals ?? null])),
       errors,
       expiresAt,
+      serverNow: Date.now(),
       minContextSlot,
       blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY,
     }
