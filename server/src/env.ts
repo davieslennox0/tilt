@@ -19,6 +19,11 @@ const Env = z.object({
   /** copilot LLM (Cerebras, OpenAI-compatible). Without a key the copilot falls back to rule-based cards. */
   CEREBRAS_API_KEY: z.string().optional(),
   CEREBRAS_MODEL: z.string().default('gpt-oss-120b'),
+  /** optional: only needed if Expo push security is enabled for the project */
+  EXPO_PUSH_ACCESS_TOKEN: z.string().optional(),
+  TWAP_INTERVAL_MIN: z.coerce.number().int().min(2).max(240).default(10),
+  /** watched wallets scanned per 60 s alert pass */
+  ALERTS_MAX_WALLETS: z.coerce.number().int().positive().default(20),
 })
 
 export type Env = z.infer<typeof Env>

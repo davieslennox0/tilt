@@ -13,6 +13,7 @@ import {
   MAX_INSTANT_IMPACT,
   MAX_QUOTE_AGE_MS,
   planLegs,
+  type Action,
   slippageBps,
   toBase64,
 } from '../execute/build.js'
@@ -50,6 +51,91 @@ export type BuiltLeg = {
   tx: string
 }
 
+
+export type BuildDeps = { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache }
+export type BuildOutcome =
+  | { ok: true; legs: BuiltLeg[]; errors: { inputMint: string; outputMint: string; error: string }[]; minContextSlot: number; expiresAt: number }
+  | { ok: false; status: number; body: Record<string, unknown> }
+
+/**
+ * Re-quote and build every leg of `action` for `owner` from live balances.
+ * Shared by instant execution and TWAP slices (which pass absolute `raw` sell amounts).
+ */
+export async function buildAction(deps: BuildDeps, owner: string, action: Action, maxImpact = MAX_INSTANT_IMPACT): Promise<BuildOutcome> {
+  const jup = deps.jup
+  if (!jup) return { ok: false, status: 503, body: { error: 'jupiter_unavailable' } }
+  // buys must stay inside the allowlist even if the client edits the card
+  const registry = await loadRegistry(deps.cg, deps.cache)
+  const raw = await deps.rpc.holdings(owner)
+  const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
+  const bad = action.buys.filter((b) => !allowed.has(b.mint))
+  if (bad.length) return { ok: false, status: 400, body: { error: 'buy_not_allowlisted', mints: bad.map((b) => b.mint) } }
+
+  const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
+  const { legs, skipped } = planLegs(action, balances)
+  if (legs.length === 0) return { ok: false, status: 400, body: { error: 'nothing_to_execute', skipped } }
+
+  const built: BuiltLeg[] = []
+  const errors: { inputMint: string; outputMint: string; error: string }[] = [
+    ...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason })),
+  ]
+  let minContextSlot = 0
+  for (const leg of legs) {
+    const fail = (error: string) => errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
+    try {
+      // 1. fresh quote right before building (never the cached one)
+      const q = await jup.freshQuote(leg.inputMint, leg.amount, leg.outputMint)
+      if (!q) {
+        fail('no_route')
+        continue
+      }
+      if (q.impact > maxImpact) {
+        fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
+        continue
+      }
+      const slip = slippageBps(q.impact)
+      // 2. build with that slippage; the build response re-prices the route too
+      const b = await jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
+      if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
+        fail('quote_stale')
+        continue
+      }
+      // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
+      const sim = await deps.rpc.call<{
+        context: { slot: number }
+        value: { err: unknown; unitsConsumed?: number; logs?: string[] }
+      }>('simulateTransaction', [
+        toBase64(assemble(b, owner, MAX_CU)),
+        { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
+      ])
+      if (sim.value.err) {
+        fail(`simulation_failed: ${JSON.stringify(sim.value.err).slice(0, 120)}`)
+        continue
+      }
+      const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
+      minContextSlot = Math.max(minContextSlot, sim.context.slot)
+      built.push({
+        inputMint: leg.inputMint,
+        outputMint: leg.outputMint,
+        inAmount: b.inAmount,
+        outAmount: b.outAmount,
+        minOutAmount: b.otherAmountThreshold,
+        impactBps: Math.round(q.impact * 10_000),
+        slippageBps: slip,
+        route: b.routePlan.map((r) => r.swapInfo.label),
+        quotedAt: q.quotedAt,
+        lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,
+        tx: toBase64(assemble(b, owner, cu)),
+      })
+    } catch (e) {
+      fail((e as Error).message.slice(0, 160))
+    }
+  }
+  if (built.length === 0) return { ok: false, status: 422, body: { error: 'no_leg_built', errors } }
+  const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
+  return { ok: true, legs: built, errors, minContextSlot, expiresAt }
+}
+
 export function executeRoutes(
   app: FastifyInstance,
   deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog },
@@ -58,78 +144,11 @@ export function executeRoutes(
     const parsed = BuildBody.safeParse(req.body)
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues.slice(0, 5) })
     const { owner, action, mode, cardId } = parsed.data
-    if (!deps.jup) return reply.code(503).send({ error: 'jupiter_unavailable' })
     if (mode === 'twap') return reply.code(409).send({ error: 'use_twap_endpoint', endpoint: '/twap/create' })
 
-    // buys must stay inside the allowlist even if the client edits the card
-    const registry = await loadRegistry(deps.cg, deps.cache)
-    const raw = await deps.rpc.holdings(owner)
-    const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
-    const bad = action.buys.filter((b) => !allowed.has(b.mint))
-    if (bad.length) return reply.code(400).send({ error: 'buy_not_allowlisted', mints: bad.map((b) => b.mint) })
-
-    const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
-    const { legs, skipped } = planLegs(action, balances)
-    if (legs.length === 0) return reply.code(400).send({ error: 'nothing_to_execute', skipped })
-
-    const built: BuiltLeg[] = []
-    const errors: { inputMint: string; outputMint: string; error: string }[] = [
-      ...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason })),
-    ]
-    let minContextSlot = 0
-    for (const leg of legs) {
-      const fail = (error: string) => errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
-      try {
-        // 1. fresh quote right before building (never the cached one)
-        const q = await deps.jup.freshQuote(leg.inputMint, leg.amount, leg.outputMint)
-        if (!q) {
-          fail('no_route')
-          continue
-        }
-        if (q.impact > MAX_INSTANT_IMPACT) {
-          fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
-          continue
-        }
-        const slip = slippageBps(q.impact)
-        // 2. build with that slippage; the build response re-prices the route too
-        const b = await deps.jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
-        if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
-          fail('quote_stale')
-          continue
-        }
-        // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
-        const sim = await deps.rpc.call<{
-          context: { slot: number }
-          value: { err: unknown; unitsConsumed?: number; logs?: string[] }
-        }>('simulateTransaction', [
-          toBase64(assemble(b, owner, MAX_CU)),
-          { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
-        ])
-        if (sim.value.err) {
-          fail(`simulation_failed: ${JSON.stringify(sim.value.err).slice(0, 120)}`)
-          continue
-        }
-        const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
-        minContextSlot = Math.max(minContextSlot, sim.context.slot)
-        built.push({
-          inputMint: leg.inputMint,
-          outputMint: leg.outputMint,
-          inAmount: b.inAmount,
-          outAmount: b.outAmount,
-          minOutAmount: b.otherAmountThreshold,
-          impactBps: Math.round(q.impact * 10_000),
-          slippageBps: slip,
-          route: b.routePlan.map((r) => r.swapInfo.label),
-          quotedAt: q.quotedAt,
-          lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,
-          tx: toBase64(assemble(b, owner, cu)),
-        })
-      } catch (e) {
-        fail((e as Error).message.slice(0, 160))
-      }
-    }
-    if (built.length === 0) return reply.code(422).send({ error: 'no_leg_built', errors })
-    const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
+    const r = await buildAction(deps, owner, action)
+    if (!r.ok) return reply.code(r.status).send(r.body)
+    const { legs: built, errors, minContextSlot, expiresAt } = r
     deps.activity.add({
       owner,
       kind: 'built',

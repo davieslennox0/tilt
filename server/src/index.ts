@@ -13,6 +13,10 @@ import { Cerebras } from './llm/cerebras.js'
 import { copilotRoutes } from './routes/copilot.js'
 import { executeRoutes } from './routes/execute.js'
 import { ActivityLog } from './store/activity.js'
+import { TwapStore } from './store/twap.js'
+import { Watchers } from './store/watchers.js'
+import { twapRoutes } from './routes/twap.js'
+import { startAlerts } from './alerts/poller.js'
 
 const env = loadEnv()
 const app = Fastify({ logger: { level: 'info' }, trustProxy: true })
@@ -32,6 +36,8 @@ const stateDb = new Database(env.DB_PATH)
 stateDb.pragma('journal_mode = WAL')
 const reserves = new ReserveHistory(stateDb)
 const activity = new ActivityLog(stateDb)
+const twaps = new TwapStore(stateDb)
+const watchers = new Watchers(stateDb)
 const llm = env.CEREBRAS_API_KEY ? new Cerebras({ apiKey: env.CEREBRAS_API_KEY, model: env.CEREBRAS_MODEL }) : undefined
 
 await app.register(cors, {
@@ -64,6 +70,7 @@ app.get('/health', async () => {
     cache: { hits: cache.hits, misses: cache.misses },
     jupiter: { ...jup.stats, queued: jup.bucket.pending, keyed: !!env.JUP_API_KEY },
     llm: llm ? { provider: 'cerebras', model: llm.model, ...llm.stats } : null,
+    alerts: alerts.stats,
   }
 })
 
@@ -71,6 +78,26 @@ walletRoutes(app, { rpc, cg, jup, reserves })
 const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
 executeRoutes(app, { rpc, jup, cg, cache, activity })
+twapRoutes(app, {
+  rpc,
+  jup,
+  cg,
+  cache,
+  twaps,
+  activity,
+  intervalMs: env.TWAP_INTERVAL_MIN * 60_000,
+  pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN,
+})
+const alerts = startAlerts(app, {
+  rpc,
+  cg,
+  cache,
+  reserves,
+  watchers,
+  activity,
+  maxWallets: env.ALERTS_MAX_WALLETS,
+  pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN,
+})
 
 try {
   plan = await cg.get<KeyInfo>('key', '/key')

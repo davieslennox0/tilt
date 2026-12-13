@@ -25,7 +25,11 @@ export function slippageBps(impact: number): number {
   return Math.min(300, Math.max(30, Math.round(impact * 10_000 * 1.5)))
 }
 
-export type Action = { sells: { mint: string; pct: number }[]; buys: { mint: string; weight: number }[] }
+/** `raw` (absolute base units, used by TWAP slices) overrides `pct` when present. */
+export type Action = {
+  sells: { mint: string; pct: number; raw?: string }[]
+  buys: { mint: string; weight: number }[]
+}
 export type Leg = { inputMint: string; outputMint: string; amount: bigint }
 
 /**
@@ -46,7 +50,12 @@ export function planLegs(
       skipped.push({ mint: s.mint, reason: 'no_balance' })
       continue
     }
-    const sellRaw = (bal * BigInt(Math.round(Math.min(100, s.pct) * 100))) / 10_000n
+    const sellRaw =
+      s.raw != null
+        ? BigInt(s.raw) < bal
+          ? BigInt(s.raw)
+          : bal
+        : (bal * BigInt(Math.round(Math.min(100, s.pct) * 100))) / 10_000n
     let left = sellRaw
     action.buys.forEach((b, k) => {
       if (b.mint === s.mint) return
