@@ -53,6 +53,7 @@ canvas{display:block;width:100%;height:100%}
 .hud{position:absolute;left:14px;right:14px;top:14px;display:flex;justify-content:space-between;pointer-events:none}
 .hud .box{background:rgba(7,9,13,.72);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .tfs{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:rgba(7,9,13,.8);border:1px solid var(--line);border-radius:999px}
+.sample{position:absolute;left:0;right:0;bottom:62px;text-align:center;font-size:11px;color:var(--mute);pointer-events:none}
 .tfs button{border:0;background:none;color:var(--mute);font:500 12px var(--mono);padding:7px 11px;border-radius:999px;cursor:pointer}
 .tfs button.on{background:var(--up);color:#04130A}
 
@@ -144,9 +145,9 @@ footer a:hover{color:var(--ink)}
     <canvas id="terrain" aria-label="Animated 3D candle terrain"></canvas>
     <div class="hud mono">
       <div class="box">β to SOL <b style="color:var(--ink)" id="beta">0.82</b></div>
-      <div class="box">Sample data</div>
       <div class="box">US market <b style="color:var(--amber)" id="mkt">Closed</b></div>
     </div>
+    <div class="sample mono">Sample data</div>
     <div class="tfs" id="tfs">
       <button>5m</button><button>1h</button><button class="on">24h</button><button>7d</button><button>30d</button>
     </div>
@@ -329,7 +330,7 @@ function drawTerrain(){
     }
   }
 }
-const K=.62; // % → height units
+let K=.62,Kt=.62; // % → height units; longer windows move more, so they use a smaller scale
 function drawCandles(){
   const sorted=[...candles].map(c=>({c,d:proj(c.x,c.y,0)[2]})).sort((a,b)=>a.d-b.d);
   // tethers between correlated cryptos
@@ -373,7 +374,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(!visible||document.hidden)return;
   const dt=Math.min(50,now-last);last=now;
-  rot+=dt*.00009;
+  rot+=dt*.00009;K+=(Kt-K)*.12;
   tick(now);
   for(const c of candles){
     for(const k of ['o','c','hi','lo']){const g=c.goal&&c.goal[k];if(g!=null)c[k]+=(g-c[k])*.12;}
@@ -390,6 +391,7 @@ const press=b=>tfs.forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('ar
 press(tfs.find(b=>b.classList.contains('on')));
 tfs.forEach(b=>b.addEventListener('click',()=>{
   press(b);
+  Kt=.62*Math.min(1,tfVol['24h']/tfVol[b.textContent]);if(still)K=Kt;
   const before=candles;seed(tfVol[b.textContent]);
   candles=before.map((c,i)=>{const g=candles[i],n={...c,v:g.v,to:null,goal:{o:g.o,c:g.c,hi:g.hi,lo:g.lo}};return still?{...n,...n.goal,goal:null}:n;});
   document.getElementById('beta').textContent=beta[b.textContent];
