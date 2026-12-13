@@ -120,7 +120,12 @@ describe('candles', () => {
     expect(liveCandle(null, 5)).toBeNull()
   })
   it('colours up, down and doji', () => {
-    expect([candleColor(0.01), candleColor(-0.01), candleColor(0.0004), candleColor(null)]).toEqual([UP, DOWN, FLAT, FLAT])
+    expect([candleColor(0.01), candleColor(-0.01), candleColor(0.0004), candleColor(null)]).toEqual([
+      UP,
+      DOWN,
+      FLAT,
+      FLAT,
+    ])
   })
   it('shares one scale and clamps outliers beyond the 95th percentile', () => {
     const calm = Array.from({ length: 23 }, () => k(100, 102, 99, 101))
@@ -148,9 +153,40 @@ describe('candles', () => {
 
 describe('camera and labels', () => {
   it('moves back for wider scenes and narrower screens', () => {
-    const a = fitRadius([[2, 0, 0], [-2, 1, 0]], 0.5, 38, 45, 1)
-    expect(fitRadius([[4, 0, 0], [-4, 1, 0]], 0.5, 38, 45, 1)).toBeGreaterThan(a)
-    expect(fitRadius([[2, 0, 0], [-2, 1, 0]], 0.5, 38, 45, 0.6)).toBeGreaterThan(a)
+    const a = fitRadius(
+      [
+        [2, 0, 0],
+        [-2, 1, 0],
+      ],
+      0.5,
+      38,
+      45,
+      1,
+    )
+    expect(
+      fitRadius(
+        [
+          [4, 0, 0],
+          [-4, 1, 0],
+        ],
+        0.5,
+        38,
+        45,
+        1,
+      ),
+    ).toBeGreaterThan(a)
+    expect(
+      fitRadius(
+        [
+          [2, 0, 0],
+          [-2, 1, 0],
+        ],
+        0.5,
+        38,
+        45,
+        0.6,
+      ),
+    ).toBeGreaterThan(a)
   })
   it('drops a label that overlaps a larger one, unless all are shown', () => {
     const b = [

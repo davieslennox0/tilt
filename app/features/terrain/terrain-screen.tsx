@@ -192,10 +192,7 @@ export function TerrainScreen({
     setFocus({ mint: a.mint, symbol: a.symbol, open: false })
   }
   // a new view refits the camera; refreshed prices don't
-  const fitKey = useMemo(
-    () => [mode, map?.tf, ...shown.map((a) => a.mint).sort()].join('|'),
-    [mode, map?.tf, shown],
-  )
+  const fitKey = useMemo(() => [mode, map?.tf, ...shown.map((a) => a.mint).sort()].join('|'), [mode, map?.tf, shown])
 
   // gestures: one-finger orbit, pinch zoom, tap to pick
   const pan = usePanGesture({
@@ -368,16 +365,16 @@ export function TerrainScreen({
         <>
           <View style={s.filterRow}>
             <View style={{ flex: 1 }}>
-            <Tabs
-              small
-              value={filter}
-              options={[
-                { id: 'all', label: 'All' },
-                { id: 'xstock', label: 'xStocks' },
-                { id: 'crypto', label: 'Crypto' },
-              ]}
-              onChange={(f) => (setFilter(f), setFocus(null))}
-            />
+              <Tabs
+                small
+                value={filter}
+                options={[
+                  { id: 'all', label: 'All' },
+                  { id: 'xstock', label: 'xStocks' },
+                  { id: 'crypto', label: 'Crypto' },
+                ]}
+                onChange={(f) => (setFilter(f), setFocus(null))}
+              />
             </View>
             <Pressable style={s.search} accessibilityRole="button" onPress={() => setSearching(true)}>
               <Text style={s.searchText}>Search</Text>
@@ -394,7 +391,9 @@ export function TerrainScreen({
       ) : null}
       {owner && <TwapConfirm owner={owner} card={twapCard} pushToken={pushToken} onClose={() => setTwapCard(null)} />}
 
-      {!isMarket && owner && <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />}
+      {!isMarket && owner && (
+        <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
+      )}
 
       <NodeSheet
         asset={sel}

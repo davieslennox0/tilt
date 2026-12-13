@@ -227,7 +227,10 @@ function Candles({
       if (t.clampedTop) c.setMatrixAt(caps++, M.compose(P.set(l.x, l.y + l.top, l.z), ID, S.set(capW, 0.06, capW)))
       if (t.clampedBottom) c.setMatrixAt(caps++, M.compose(P.set(l.x, l.y + 0.03, l.z), ID, S.set(capW, 0.06, capW)))
       if (nodes[i].offHours)
-        d.setMatrixAt(dots++, M.compose(P.set(l.x + l.width / 2 + 0.1, l.y + l.bodyHigh + 0.1, l.z), ID, S.setScalar(0.07)))
+        d.setMatrixAt(
+          dots++,
+          M.compose(P.set(l.x + l.width / 2 + 0.1, l.y + l.bodyHigh + 0.1, l.z), ID, S.setScalar(0.07)),
+        )
     })
     tethers.forEach((t, n) => {
       const a = ls[t.i]
@@ -394,7 +397,8 @@ function Bridge({
       P.set(l.x, l.y + l.top + 0.12, l.z).project(camera)
       const x = Math.round(((P.x + 1) / 2) * size.width)
       const y = Math.round(((1 - P.y) / 2) * size.height)
-      if (P.z < 1 && x > 8 && x < size.width - 8 && y > 8 && y < size.height) boxes.push({ i, x, y, text: nodes[i].label })
+      if (P.z < 1 && x > 8 && x < size.width - 8 && y > 8 && y < size.height)
+        boxes.push({ i, x, y, text: nodes[i].label })
     }
     const shown = placeLabels(boxes, revealAll)
     const key = JSON.stringify(shown)
