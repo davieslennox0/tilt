@@ -1,44 +1,413 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tilt: risk has a shape</title>
-  <meta name="description" content="Your Solana portfolio and the market as a live 3D landscape of candlesticks. Swipe to hedge.">
-  <meta name="theme-color" content="#06100f">
-  <meta property="og:title" content="Tilt: risk has a shape">
-  <meta property="og:description" content="Your Solana portfolio as a live 3D landscape. Swipe to hedge.">
-  <meta property="og:image" content="/banner.png">
-  <link rel="icon" href="/icon.png">
-  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilt — Your portfolio as risk terrain</title>
+<meta name="description" content="Tilt turns your Solana wallet into a live 3D candle terrain. See what moves together, how deep your exit is, and hedge in one swipe.">
+<meta name="theme-color" content="#07090D">
+<link rel="icon" href="/icon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:title" content="Tilt — Your portfolio as risk terrain">
+<meta property="og:description" content="See what moves together, how deep your exit is, and hedge in one swipe.">
+<meta property="og:image" content="/banner.png">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+:root{
+  --bg:#07090D; --bg2:#0C1017; --card:#10151E; --line:#1B2330;
+  --ink:#EEF2F7; --mute:#8A94A6; --dim:#556070;
+  --up:#22C55E; --down:#EF4444; --contour:#5EEAD4; --amber:#F5B544;
+  --sans:"Space Grotesk",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+.mono{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--mute)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:rgba(7,9,13,.78);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:.32em}
+.logo i{display:inline-block;width:10px;height:18px;position:relative;background:var(--up);border-radius:2px}
+.logo i::before{content:"";position:absolute;left:4px;top:-5px;width:2px;height:28px;background:var(--up)}
+.pill{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;font-weight:600;font-size:14px}
+.pill.primary{background:var(--up);color:#04130A}
+.pill.ghost{border:1px solid var(--line);color:var(--ink)}
+
+/* hero */
+.hero{position:relative;padding:28px 0 0}
+.tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg2)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+h1{font-size:clamp(44px,11vw,96px);line-height:.95;letter-spacing:-.035em;font-weight:700;margin:18px 0 16px}
+h1 .u{color:var(--up)} h1 .d{color:var(--down)}
+.lede{color:var(--mute);font-size:17px;max-width:520px}
+.ctas{display:flex;gap:10px;margin:24px 0 8px;flex-wrap:wrap}
+.ctas .pill{height:50px;padding:0 22px;font-size:15px}
+.stage{position:relative;margin-top:18px;height:min(92vw,520px);border-radius:24px;overflow:hidden;border:1px solid var(--line);
+  background:radial-gradient(120% 80% at 50% 0%,#0E1A1C 0%,var(--bg) 70%)}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;left:14px;right:14px;top:14px;display:flex;justify-content:space-between;pointer-events:none}
+.hud .box{background:rgba(7,9,13,.72);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.tfs{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:rgba(7,9,13,.8);border:1px solid var(--line);border-radius:999px}
+.tfs button{border:0;background:none;color:var(--mute);font:500 12px var(--mono);padding:7px 11px;border-radius:999px;cursor:pointer}
+.tfs button.on{background:var(--up);color:#04130A}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:18px;margin:28px 0 0;overflow:hidden}
+.stats div{padding:16px 14px;border-right:1px solid var(--line)}
+.stats div:last-child{border-right:0}
+.stats b{display:block;font-size:24px;letter-spacing:-.02em}
+
+/* sections */
+section{padding:72px 0 0}
+.eyebrow{color:var(--contour);font:500 12px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+h2{font-size:clamp(32px,7vw,52px);line-height:1.02;letter-spacing:-.03em;margin:10px 0 12px}
+.sub{color:var(--mute);max-width:560px}
+.grid{display:grid;gap:14px;margin-top:26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;position:relative;overflow:hidden}
+.card h3{font-size:22px;letter-spacing:-.02em;margin:14px 0 6px}
+.card p{color:var(--mute);font-size:15px}
+.num{font:500 12px var(--mono);color:var(--dim)}
+.viz{height:120px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);position:relative;overflow:hidden}
+
+/* phone */
+.phoneRow{display:grid;gap:28px;align-items:center;margin-top:26px}
+.phone{width:290px;max-width:100%;margin:0 auto;aspect-ratio:9/19;border-radius:38px;border:1px solid #2A3342;background:#05070A;padding:14px;position:relative;box-shadow:0 30px 80px -20px rgba(34,197,94,.18)}
+.screen{height:100%;border-radius:28px;background:var(--bg2);overflow:hidden;position:relative;padding:18px 14px}
+.chip{display:inline-block;font:500 11px var(--mono);padding:4px 8px;border-radius:8px;background:#151C27;color:var(--mute);margin-right:4px}
+.hedge{position:absolute;left:14px;right:14px;bottom:18px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;animation:swipe 5s ease-in-out infinite}
+@keyframes swipe{0%,55%{transform:translateX(0) rotate(0);opacity:1}72%{transform:translateX(120%) rotate(8deg);opacity:0}73%{transform:translateX(0);opacity:0}85%,100%{opacity:1}}
+.hedge h4{font-size:16px;line-height:1.25;margin:6px 0 10px}
+.legs{display:flex;justify-content:space-between;font:500 12px var(--mono);color:var(--mute);border-top:1px dashed var(--line);padding-top:10px}
+.swipe{margin-top:12px;height:40px;border-radius:12px;background:linear-gradient(90deg,rgba(34,197,94,.15),rgba(34,197,94,.04));display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:500 12px var(--mono);color:var(--up)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:150px;margin-top:16px;padding:0 4px}
+.bars span{flex:1;border-radius:3px;position:relative}
+.bars span::after{content:"";position:absolute;left:50%;width:2px;margin-left:-1px;background:inherit;top:-12px;bottom:-8px;opacity:.7}
+.tw{display:flex;gap:6px;margin-top:12px}
+.tw i{flex:1;height:6px;border-radius:3px;background:#1E2734}
+.tw i.done{background:var(--up)} .tw i.live{background:var(--amber);animation:blink 1s infinite alternate}
+@keyframes blink{to{opacity:.35}}
+ul.list{list-style:none;margin-top:18px;display:grid;gap:10px}
+ul.list li{display:flex;gap:12px;align-items:flex-start;color:var(--mute)}
+ul.list li b{color:var(--ink);font-weight:600}
+ul.list li::before{content:"";flex:0 0 8px;height:8px;margin-top:8px;border-radius:2px;background:var(--up)}
+
+/* data */
+.endpoints{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.endpoints span{font:400 12px var(--mono);padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);color:#B7C2D3}
+
+/* cta */
+.final{margin:80px 0 0;border:1px solid var(--line);border-radius:28px;padding:40px 22px;text-align:center;position:relative;overflow:hidden;
+  background:radial-gradient(90% 120% at 50% 120%,rgba(34,197,94,.22),transparent 60%),var(--bg2)}
+.final h2{margin-top:0}
+.final .ctas{justify-content:center}
+footer{padding:40px 0 calc(40px + env(safe-area-inset-bottom));color:var(--dim);font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;border-top:1px solid var(--line);padding-top:24px}
+footer a:hover{color:var(--ink)}
+.fine{color:var(--dim);font-size:12px;margin-top:10px}
+
+@media (min-width:860px){
+  .hero{padding-top:56px}
+  .heroGrid{display:grid;grid-template-columns:1fr 1.15fr;gap:40px;align-items:center}
+  .stage{margin-top:0;height:560px}
+  .grid.three{grid-template-columns:repeat(3,1fr)}
+  .phoneRow{grid-template-columns:1fr 1fr}
+  .final{padding:72px 40px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
 </head>
-<body class="home">
-<canvas id="scene" aria-hidden="true"></canvas>
-<header class="bar">
-  <a class="logo" href="/" aria-label="Tilt">T<i></i>LT</a>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="/"><i></i>TILT</a>
+  <a class="pill primary" href="/tilt.apk">Get the APK</a>
+</div></nav>
+
+<header class="hero"><div class="wrap heroGrid">
+  <div>
+    <span class="tag mono"><span class="dot"></span>Live on Solana · Built for Seeker</span>
+    <h1>Risk has<br>a <span class="u">sh</span><span class="d">ape</span>.</h1>
+    <p class="lede">Tilt turns your Solana wallet into a live 3D candle terrain covering majors, memecoins and tokenized stocks. See what moves together and how deep your exit really is, then hedge in one swipe.</p>
+    <div class="ctas">
+      <a class="pill primary" href="/tilt.apk">Download for Android</a>
+      <a class="pill ghost" href="#how">How it works</a>
+    </div>
+    <p class="mono">Non-custodial · You sign every trade · Android APK</p>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="terrain" aria-label="Animated 3D candle terrain"></canvas>
+    <div class="hud mono">
+      <div class="box">β to SOL <b style="color:var(--ink)" id="beta">0.82</b></div>
+      <div class="box">Sample data</div>
+      <div class="box">US market <b style="color:var(--amber)" id="mkt">Closed</b></div>
+    </div>
+    <div class="tfs" id="tfs">
+      <button>5m</button><button>1h</button><button class="on">24h</button><button>7d</button><button>30d</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="stats">
+    <div><b>5</b><span class="mono">timeframes, 5m → 30d</span></div>
+    <div><b>1</b><span class="mono">approval per instant hedge</span></div>
+    <div><b>0</b><span class="mono">custody, ever</span></div>
+  </div>
+</div>
 </header>
-<main>
-  <section class="beat">
-    <div>
-      <h1>Risk has<br>a shape.</h1>
-      {{DOWNLOAD_CTA}}
+
+<section id="how"><div class="wrap">
+  <div class="eyebrow">How to read it</div>
+  <h2>One glance.<br>Your whole risk picture.</h2>
+  <p class="sub">Every holding is a candle standing on the terrain. You don't need a chart for each token. The terrain shows all of them together.</p>
+
+  <div class="grid three">
+    <div class="card">
+      <div class="viz"><svg viewBox="0 0 300 120" width="100%" height="100%" preserveAspectRatio="none">
+        <g fill="none" stroke="#5EEAD4" stroke-opacity=".55" stroke-width="1.4">
+          <ellipse cx="150" cy="70" rx="120" ry="40"/><ellipse cx="150" cy="68" rx="88" ry="28"/>
+          <ellipse cx="150" cy="66" rx="56" ry="17"/><ellipse cx="150" cy="64" rx="26" ry="8"/></g>
+        <rect x="143" y="22" width="14" height="40" fill="#EF4444"/><rect x="149" y="10" width="2" height="62" fill="#EF4444"/>
+      </svg></div>
+      <span class="num">01</span>
+      <h3>Hills are volatility.</h3>
+      <p>The higher the ground under a candle, the wilder that asset has moved over the timeframe you picked.</p>
     </div>
-  </section>
-  <section class="beat"><h2>Hills are<br>volatility.</h2></section>
-  <section class="beat"><h2>What&rsquo;s linked<br>falls together.</h2></section>
-  <section class="beat">
-    <div>
-      <h2>Swipe to<br>level it.</h2>
-      <p>You approve every trade in your wallet.</p>
-      {{DOWNLOAD_CTA}}
+    <div class="card">
+      <div class="viz"><svg viewBox="0 0 300 120" width="100%" height="100%" preserveAspectRatio="none">
+        <path d="M70 60 L150 40 L230 70" stroke="#22C55E" stroke-width="3" fill="none" stroke-opacity=".8"/>
+        <path d="M70 60 L230 70" stroke="#22C55E" stroke-width="1.5" fill="none" stroke-opacity=".4"/>
+        <rect x="62" y="44" width="16" height="30" fill="#EF4444"/><rect x="142" y="22" width="16" height="34" fill="#EF4444"/><rect x="222" y="52" width="16" height="30" fill="#EF4444"/>
+      </svg></div>
+      <span class="num">02</span>
+      <h3>What's linked falls together.</h3>
+      <p>Tethers connect assets that move in lockstep. Five tokens that all track SOL count as one bet.</p>
     </div>
-  </section>
-</main>
-<footer class="bar foot">
-  <span>{{CONTACT}}</span>
-  <span><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></span>
-</footer>
-<script type="module" src="/js/scene.js"></script>
+    <div class="card">
+      <div class="viz"><svg viewBox="0 0 300 120" width="100%" height="100%" preserveAspectRatio="none">
+        <rect x="40" y="56" width="220" height="4" rx="2" fill="#1E2734"/>
+        <rect x="40" y="56" width="150" height="4" rx="2" fill="#22C55E"/>
+        <circle cx="190" cy="58" r="11" fill="#EEF2F7"/>
+        <text x="40" y="92" fill="#8A94A6" font-family="monospace" font-size="11">DEGEN</text>
+        <text x="260" y="92" fill="#8A94A6" font-family="monospace" font-size="11" text-anchor="end">DEFENSIVE</text>
+      </svg></div>
+      <span class="num">03</span>
+      <h3>Swipe to level it.</h3>
+      <p>Drag from Degen to Defensive and watch the terrain flatten as weight shifts from your wildest holdings to your calmest.</p>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap phoneRow">
+  <div>
+    <div class="eyebrow">AI copilot</div>
+    <h2>Plain English.<br>Pre-quoted. One swipe.</h2>
+    <p class="sub">Tilt reads your risk and writes the hedge for you. Every card comes with a live Jupiter quote, its price impact and a slippage cap before you sign.</p>
+    <ul class="list">
+      <li><span><b>Liquidity-aware exits.</b> Each position is valued at what you can actually sell it for, not the screen price.</span></li>
+      <li><span><b>TWAP for thin exits.</b> When an exit is too big for the pool, Tilt splits it into slices and quotes each one fresh.</span></li>
+      <li><span><b>xStocks drift.</b> Tilt flags tokenized stocks that move away from their reference price while Wall Street is closed.</span></li>
+    </ul>
+  </div>
+  <div class="phone" aria-hidden="true"><div class="screen">
+    <div class="mono" style="display:flex;justify-content:space-between"><span style="color:var(--ink);letter-spacing:.3em;font-weight:600">TILT</span><span>24h</span></div>
+    <div style="margin-top:10px"><span class="chip">β 0.82</span><span class="chip">5 bets → 1.4</span><span class="chip" style="color:var(--amber)">drift</span></div>
+    <div class="bars">
+      <span style="height:62%;background:var(--down)"></span><span style="height:40%;background:var(--down)"></span>
+      <span style="height:78%;background:var(--down)"></span><span style="height:30%;background:var(--up)"></span>
+      <span style="height:52%;background:var(--down)"></span><span style="height:22%;background:var(--up)"></span>
+      <span style="height:46%;background:var(--down)"></span>
+    </div>
+    <div class="hedge">
+      <span class="mono" style="color:var(--down)">● 78% moves with SOL</span>
+      <h4>Trim 30% of memecoins into NVDAx + USDC</h4>
+      <div class="legs"><span>impact 0.6%</span><span>vol −41%</span><span>TWAP ×3</span></div>
+      <div class="tw"><i class="done"></i><i class="live"></i><i></i></div>
+      <div class="swipe"><span>Swipe to hedge</span><span>→→</span></div>
+    </div>
+  </div></div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="eyebrow">Data</div>
+  <h2>Built for the long tail.</h2>
+  <p class="sub">Majors, memecoins with no listing page, tokenized stocks. Tilt prices all of them from CoinGecko onchain DEX data, down to individual pools.</p>
+  <div class="endpoints">
+    <span>/onchain/…/tokens/multi</span><span>/onchain/…/tokens/{addr}/pools</span>
+    <span>/onchain/simple/…/token_price</span><span>/onchain/…/pools/{pool}/ohlcv</span>
+    <span>/simple/price</span><span>/coins/list</span><span>/coins/markets</span>
+  </div>
+</div></section>
+
+<div class="wrap"><div class="final">
+  <h2>See your bag<br>the way risk sees it.</h2>
+  <p class="sub" style="margin:0 auto">Free and non-custodial. Works with any wallet that supports Mobile Wallet Adapter.</p>
+  <div class="ctas"><a class="pill primary" href="/tilt.apk">Download for Android</a></div>
+  <p class="fine">Not financial advice. Trading tokenized assets and memecoins carries risk of total loss.</p>
+</div></div>
+
+<footer><div class="wrap">
+  <span>Tilt by Syketex Technologies</span>
+  <span style="display:flex;gap:18px"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{{EMAIL}}">Contact</a></span>
+</div></footer>
+
+<script>
+(()=>{
+const cv=document.getElementById('terrain'),ctx=cv.getContext('2d');
+const N=20;                       // grid size
+let W,H,S,dpr,ox,oy;
+const hills=[[6,6,2.2,2.6],[14,5,1.6,2.0],[10,13,2.6,2.8],[16,15,1.4,1.9],[4,15,1.2,1.6]];
+const hgt=(x,y)=>hills.reduce((a,[cx,cy,h,r])=>a+h*Math.exp(-((x-cx)**2+(y-cy)**2)/(2*r*r)),0);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const names=['SOL','WIF','JUP','BONK','PUMP','TRUMP','RAY','cbBTC','WETH','NVDAx','SPYx','AAPLx','TSLAx','POPCAT','JTO','PYTH'];
+let candles=[];
+function seed(vol){
+  candles=names.map((n,i)=>{
+    const x=2+(i%4)*4.3+rnd(-.8,.8),y=2.5+Math.floor(i/4)*4.2+rnd(-.8,.8);
+    const stock=n.endsWith('x');
+    const v=(stock?0.35:1)*vol*rnd(.4,1.3);
+    const o=0, c=rnd(-v,v); const hi=Math.max(o,c)+rnd(0,v*.5), lo=Math.min(o,c)-rnd(0,v*.5);
+    return {n,x,y,o,c,hi,lo,v,w:rnd(.6,1.05),stock,flash:0};
+  });
+}
+const tfVol={'5m':.6,'1h':1.4,'24h':3.2,'7d':5,'30d':7};
+seed(tfVol['24h']);
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const r=cv.getBoundingClientRect(); W=r.width;H=r.height;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  S=Math.min(W/(N*1.25),H/(N*.78)); ox=W/2; oy=H*.43;
+}
+let rot=0;
+function proj(x,y,z){
+  // rotate grid around centre, then isometric
+  const cx=x-N/2, cy=y-N/2, c=Math.cos(rot), s=Math.sin(rot);
+  const rx=cx*c-cy*s, ry=cx*s+cy*c;
+  return [ox+(rx-ry)*S*.866, oy+(rx+ry)*S*.5 - z*S*1.35 + N*S*.12, rx+ry];
+}
+function box(x,y,z0,z1,w,col,a=1){
+  const h=w/2, P=[[x-h,y-h],[x+h,y-h],[x+h,y+h],[x-h,y+h]];
+  const top=P.map(([px,py])=>proj(px,py,z1)), bot=P.map(([px,py])=>proj(px,py,z0));
+  // draw the two faces with greatest depth-facing
+  const faces=[[0,1],[1,2],[2,3],[3,0]].map(([i,j])=>({i,j,d:(top[i][2]+top[j][2])/2})).sort((a,b)=>a.d-b.d);
+  for(const f of faces.slice(2)){
+    ctx.beginPath();ctx.moveTo(...bot[f.i].slice(0,2));ctx.lineTo(...bot[f.j].slice(0,2));
+    ctx.lineTo(...top[f.j].slice(0,2));ctx.lineTo(...top[f.i].slice(0,2));ctx.closePath();
+    ctx.fillStyle=shade(col,f===faces[3]?.72:.55,a);ctx.fill();
+  }
+  ctx.beginPath();top.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+  ctx.fillStyle=shade(col,1,a);ctx.fill();
+}
+function shade(hex,k,a){const n=parseInt(hex.slice(1),16);return`rgba(${(n>>16)*k|0},${(n>>8&255)*k|0},${(n&255)*k|0},${a})`;}
+
+function drawTerrain(){
+  ctx.lineWidth=1;
+  for(let pass=0;pass<2;pass++){
+    for(let i=0;i<=N;i++){
+      ctx.beginPath();
+      for(let j=0;j<=N;j++){
+        const x=pass?j:i,y=pass?i:j,z=hgt(x,y);
+        const [px,py]=proj(x,y,z); j?ctx.lineTo(px,py):ctx.moveTo(px,py);
+      }
+      ctx.strokeStyle='rgba(94,234,212,.13)';ctx.stroke();
+    }
+  }
+  // contour glow rings around hill peaks
+  for(const [cx,cy,h,r] of hills){
+    for(let k=1;k<=4;k++){
+      const rr=r*k*.42;ctx.beginPath();
+      for(let t=0;t<=48;t++){const a=t/48*Math.PI*2,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
+        const [px,py]=proj(x,y,hgt(x,y));t?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+      ctx.strokeStyle=`rgba(94,234,212,${.42-k*.07})`;ctx.lineWidth=1.3;ctx.stroke();
+    }
+  }
+}
+const K=.62; // % → height units
+function drawCandles(){
+  const sorted=[...candles].map(c=>({c,d:proj(c.x,c.y,0)[2]})).sort((a,b)=>a.d-b.d);
+  // tethers between correlated cryptos
+  ctx.lineWidth=1.4;
+  const tags=[];
+  const top=c=>proj(c.x,c.y,hgt(c.x,c.y)+(c.hi-c.lo)*K+.4);
+  const cryptos=candles.filter(c=>!c.stock).slice(0,6);
+  for(let i=0;i<cryptos.length-1;i++){const a=top(cryptos[i]),b=top(cryptos[i+1]);
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.strokeStyle='rgba(34,197,94,.28)';ctx.stroke();}
+  for(const {c} of sorted){
+    const base=hgt(c.x,c.y)+.05, up=c.c>=c.o, col=up?'#22C55E':'#EF4444';
+    const b0=base+(Math.min(c.o,c.c)-c.lo)*K, b1=base+(Math.max(c.o,c.c)-c.lo)*K+.08;
+    box(c.x,c.y,base,base+(c.hi-c.lo)*K+.1,.08,col,.9);          // wick
+    box(c.x,c.y,b0,b1,c.w,col,1);                                 // body
+    if(c.flash>0){const p=proj(c.x,c.y,b1);ctx.beginPath();ctx.arc(p[0],p[1],6+12*(1-c.flash),0,7);
+      ctx.strokeStyle=shade(col,1,c.flash*.6);ctx.lineWidth=2;ctx.stroke();c.flash-=.04;}
+    // name above the wick; skipped where it would cover one already drawn
+    const t=proj(c.x,c.y,base+(c.hi-c.lo)*K+.1);
+    tags.push({n:c.n,x:t[0],y:t[1]-7,d:t[2]});
+  }
+  ctx.font='500 11px "Space Grotesk",system-ui,sans-serif';ctx.textAlign='center';
+  const put=[];
+  for(const g of tags.sort((a,b)=>b.d-a.d)){
+    if(g.x<24||g.x>W-24||g.y<64||put.some(p=>Math.abs(p.x-g.x)<40&&Math.abs(p.y-g.y)<13))continue;
+    put.push(g);ctx.fillStyle='rgba(238,242,247,.85)';ctx.fillText(g.n,g.x,g.y);
+  }
+}
+
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){ctx.clearRect(0,0,W,H);drawTerrain();drawCandles();}
+
+// every so often one candle ticks: its close moves and eases into place
+let next=0,visible=true,last=0;
+function tick(now){
+  if(now<next)return;
+  next=now+rnd(180,520);
+  const c=candles[Math.random()*candles.length|0];
+  c.to=Math.max(-c.v*1.2,Math.min(c.v*1.2,c.c+rnd(-c.v,c.v)*.45));c.flash=1;
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  if(!visible||document.hidden)return;
+  const dt=Math.min(50,now-last);last=now;
+  rot+=dt*.00009;
+  tick(now);
+  for(const c of candles){
+    for(const k of ['o','c','hi','lo']){const g=c.goal&&c.goal[k];if(g!=null)c[k]+=(g-c[k])*.12;}
+    if(c.to!=null&&!c.goal){c.c+=(c.to-c.c)*.12;c.hi=Math.max(c.hi,c.c);c.lo=Math.min(c.lo,c.c);}
+    if(c.goal&&Math.abs(c.goal.c-c.c)<.02){c.goal=null;c.to=null;}
+  }
+  draw();
+}
+
+// timeframe buttons: same candles, new window
+const beta={'5m':'0.64','1h':'0.71','24h':'0.82','7d':'0.88','30d':'0.93'};
+const tfs=[...document.querySelectorAll('#tfs button')];
+const press=b=>tfs.forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b);});
+press(tfs.find(b=>b.classList.contains('on')));
+tfs.forEach(b=>b.addEventListener('click',()=>{
+  press(b);
+  const before=candles;seed(tfVol[b.textContent]);
+  candles=before.map((c,i)=>{const g=candles[i],n={...c,v:g.v,to:null,goal:{o:g.o,c:g.c,hi:g.hi,lo:g.lo}};return still?{...n,...n.goal,goal:null}:n;});
+  document.getElementById('beta').textContent=beta[b.textContent];
+  if(still)draw();
+}));
+
+// regular New York trading hours; holidays aren't checked
+const ny=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+const mins=ny.hour*60+ +ny.minute,open=!['Sat','Sun'].includes(ny.weekday)&&mins>=570&&mins<960;
+const mkt=document.getElementById('mkt');mkt.textContent=open?'Open':'Closed';if(open)mkt.style.color='var(--up)';
+
+resize();draw();
+new ResizeObserver(()=>{resize();draw();}).observe(cv);
+if(!still){
+  new IntersectionObserver(e=>{visible=e[0].isIntersecting;}).observe(cv);
+  requestAnimationFrame(frame);
+}
+})();
+</script>
 </body>
 </html>

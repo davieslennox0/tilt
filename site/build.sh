@@ -30,7 +30,8 @@ shutil.rmtree(tmp, ignore_errors=True)
 shutil.copytree('src', tmp)
 for f in glob.glob(tmp + '/**/*.html', recursive=True):
     s = open(f).read()
-    s = s.replace('{{CONTACT}}', contact).replace('{{UPDATED}}', updated).replace('{{DOWNLOAD_CTA}}', cta).replace('{{SCREENSHOTS}}', shots_html)
+    assert email or '{{EMAIL}}' not in s, 'CONTACT_EMAIL is required'
+    s = s.replace('{{EMAIL}}', html.escape(email)).replace('{{CONTACT}}', contact).replace('{{UPDATED}}', updated).replace('{{DOWNLOAD_CTA}}', cta).replace('{{SCREENSHOTS}}', shots_html)
     assert '{{' not in s, f
     assert 'pitchook' not in s.lower(), f'brand leak in {f}'
     open(f, 'w').write(s)
