@@ -68,7 +68,9 @@ export function MarketStrip({
             {held.has(a.mint) && <Text style={s.held}>HELD</Text>}
           </View>
           <Text style={s.price}>{price(a.priceUsd)}</Text>
-          <Text style={[s.small, { color: a.change == null ? theme.muted : a.change >= 0 ? theme.accent : theme.danger }]}>
+          <Text
+            style={[s.small, { color: a.change == null ? theme.muted : a.change >= 0 ? theme.accent : theme.danger }]}
+          >
             {signedPct(a.change)}
           </Text>
           <Text style={s.small}>Vol {a.volAnn == null ? '—' : `${Math.round(a.volAnn * 100)}%`}</Text>

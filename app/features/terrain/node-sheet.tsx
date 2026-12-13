@@ -43,15 +43,20 @@ export function NodeSheet({
               {'kind' in asset ? (
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={s.big}>{price(asset.priceUsd)}</Text>
-                  <Text style={[s.muted, asset.change != null && { color: asset.change >= 0 ? theme.accent : theme.danger }]}>
+                  <Text
+                    style={[
+                      s.muted,
+                      asset.change != null && { color: asset.change >= 0 ? theme.accent : theme.danger },
+                    ]}
+                  >
                     {signedPct(asset.change)}
                   </Text>
                 </View>
               ) : (
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={s.big}>{usd(asset.exitUsd)}</Text>
-                {asset.quotedUsd - asset.exitUsd > 0.5 && <Text style={s.strike}>{usd(asset.quotedUsd)} quoted</Text>}
-              </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={s.big}>{usd(asset.exitUsd)}</Text>
+                  {asset.quotedUsd - asset.exitUsd > 0.5 && <Text style={s.strike}>{usd(asset.quotedUsd)} quoted</Text>}
+                </View>
               )}
             </View>
 
@@ -70,7 +75,8 @@ export function NodeSheet({
               />
               <Stat
                 label={'kind' in asset ? `Impact of a ${usd(referenceUsd)} order` : `Exit impact (${L.impactSource})`}
-                value={pct(L.impact, 2)} />
+                value={pct(L.impact, 2)}
+              />
               <Stat label="Pool depth" value={usd(L.reserveUsd)} />
               <Stat label="Reserve Δ 1h" value={pct(L.reserveChange['1h'])} />
               <Stat label="Reserve Δ 24h" value={pct(L.reserveChange['24h'])} />

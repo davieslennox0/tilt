@@ -182,13 +182,13 @@ export function TerrainScreen({
             </Text>
           </View>
         ) : (
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={s.muted}>Projected vol</Text>
-          <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>{pct(view?.projected)}</Text>
-          {view && Math.abs(view.projected - view.current) > 0.005 && (
-            <Text style={s.muted}>now {pct(view.current)}</Text>
-          )}
-        </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={s.muted}>Projected vol</Text>
+            <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>{pct(view?.projected)}</Text>
+            {view && Math.abs(view.projected - view.current) > 0.005 && (
+              <Text style={s.muted}>now {pct(view.current)}</Text>
+            )}
+          </View>
         )}
       </View>
 
@@ -250,11 +250,15 @@ export function TerrainScreen({
                 </Pressable>
               </>
             ) : (
-              <Text style={s.muted}>{isMarket ? 'Nothing to show here right now.' : 'No priced holdings to map yet.'}</Text>
+              <Text style={s.muted}>
+                {isMarket ? 'Nothing to show here right now.' : 'No priced holdings to map yet.'}
+              </Text>
             )}
           </View>
         )}
-        {query.isFetching && !query.isLoading && <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />}
+        {query.isFetching && !query.isLoading && (
+          <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />
+        )}
         {!isMarket && r && (
           <View style={s.chips} pointerEvents="box-none">
             <Text style={s.chip}>{r.label}</Text>

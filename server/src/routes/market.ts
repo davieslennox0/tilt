@@ -72,7 +72,11 @@ export function marketRoutes(
       const { xstocks } = await loadRegistry(cg, cache)
       const { tokens, pools } = await tokensMulti(cg, Object.keys(xstocks))
       const ranked = rankXstocks(
-        [...tokens].map(([mint, t]) => ({ mint, symbol: xstocks[mint]?.symbol ?? '?', pool: deepestIncluded(t, pools) })),
+        [...tokens].map(([mint, t]) => ({
+          mint,
+          symbol: xstocks[mint]?.symbol ?? '?',
+          pool: deepestIncluded(t, pools),
+        })),
       )
       if (!ranked.length) throw new Error('No liquid xStocks found')
       return [...ranked, ...CRYPTO.map((c) => ({ ...c, kind: 'crypto' as const }))]
@@ -152,7 +156,9 @@ export function marketRoutes(
           momentum: volumeMomentum(r.series.volume),
           observed: r.series.observed,
           lowConfidence: rets.length < MIN_CONFIDENT_SAMPLES || r.series.observed < MIN_CONFIDENT_SAMPLES,
-          ...(tf === '5m' ? { pulse: { priceChange5m: priceChange(r.series.closes, 5), reserveChange5m: rc['5m'] } } : {}),
+          ...(tf === '5m'
+            ? { pulse: { priceChange5m: priceChange(r.series.closes, 5), reserveChange5m: rc['5m'] } }
+            : {}),
           liquidity: {
             score: health.score,
             components: health.components,
