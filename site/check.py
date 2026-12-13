@@ -1,4 +1,5 @@
 """Fails if a built page has a broken script, a missing local file, or loads something from another site."""
+import json
 import pathlib
 import re
 import subprocess
@@ -11,6 +12,11 @@ problems = []
 pages = sorted(root.rglob('*.html'))
 if not (root / 'index.html').is_file():
     problems.append('index.html is missing')
+try:
+    links = json.loads((root / '.well-known/assetlinks.json').read_text())
+    assert links[0]['target']['package_name'] == 'com.syketex.tilt'
+except (OSError, ValueError, KeyError, IndexError, AssertionError) as e:
+    problems.append(f'.well-known/assetlinks.json: {e!r}')  # wallets use it to verify the app
 for page in [*pages, *sorted(root.rglob('*.css'))]:
     text = page.read_text()
     name = page.relative_to(root)
