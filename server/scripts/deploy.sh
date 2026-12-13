@@ -18,7 +18,12 @@ rm -rf "$HERE/dist.new"
 gh run download "$ID" --name server-dist --dir "$HERE/dist.new"
 [ -f "$HERE/dist.new/index.js" ] || { echo "build $ID has no index.js"; exit 1; }
 rm -rf "$HERE/dist" && mv "$HERE/dist.new" "$HERE/dist"
+# npm can leave a partial install behind on this small machine, so check every package loads before restarting
+deps_ok() { node --input-type=module -e "
+import { readFileSync } from 'node:fs'
+for (const d of Object.keys(JSON.parse(readFileSync('package.json')).dependencies)) await import(d)"; }
 npm ci --omit=dev --no-fund --no-audit >/dev/null
+deps_ok || { echo "install incomplete, retrying"; npm ci --omit=dev --no-fund --no-audit >/dev/null; deps_ok; }
 pm2 startOrReload ecosystem.config.cjs --update-env >/dev/null
 pm2 save >/dev/null
 for i in $(seq 1 15); do
