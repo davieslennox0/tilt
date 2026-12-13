@@ -1,0 +1,83 @@
+import React from 'react'
+import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { useQuery } from '@tanstack/react-query'
+import { AppConfig } from '@/constants/app-config'
+import { theme } from '@/constants/theme'
+
+type Item = { id: number; kind: string; cardId: string | null; detail: any; at: number }
+
+export function useActivity(owner: string) {
+  return useQuery({
+    queryKey: ['activity', owner],
+    refetchInterval: 15_000,
+    queryFn: async (): Promise<Item[]> => {
+      const res = await fetch(`${AppConfig.apiUrl}/wallet/${owner}/activity`)
+      if (!res.ok) throw new Error(`Activity failed (${res.status})`)
+      return (await res.json()).items
+    },
+  })
+}
+
+const LABEL: Record<string, string> = {
+  built: 'Swap batch prepared',
+  executed: 'Hedge executed',
+  twap_created: 'TWAP scheduled',
+  twap_slice: 'TWAP slice',
+  twap_done: 'TWAP finished',
+  twap_cancelled: 'TWAP cancelled',
+  alert: 'Alert',
+}
+
+export function ActivityScreen({ owner, onBack }: { owner: string; onBack: () => void }) {
+  const q = useActivity(owner)
+  return (
+    <View style={s.screen}>
+      <View style={s.header}>
+        <Text style={s.title}>Activity</Text>
+        <Pressable onPress={onBack} style={s.ghost}>
+          <Text style={s.ghostText}>Terrain</Text>
+        </Pressable>
+      </View>
+      {q.isLoading ? (
+        <ActivityIndicator color={theme.accent} style={{ marginTop: 40 }} />
+      ) : (
+        <FlatList
+          data={q.data ?? []}
+          keyExtractor={(i) => String(i.id)}
+          refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={theme.muted} />}
+          ListEmptyComponent={<Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>Nothing yet. Swipe a hedge card to start.</Text>}
+          contentContainerStyle={{ padding: 16, gap: 10 }}
+          renderItem={({ item }) => (
+            <View style={s.row}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.kind}>{LABEL[item.kind] ?? item.kind}</Text>
+                {item.detail?.headline ? <Text style={s.muted}>{item.detail.headline}</Text> : null}
+                {item.detail?.message ? <Text style={s.muted}>{item.detail.message}</Text> : null}
+                {(item.detail?.statuses ?? []).map((st: { sig: string; status: string }) => (
+                  <Pressable key={st.sig} onPress={() => Linking.openURL(`https://solscan.io/tx/${st.sig}`)}>
+                    <Text style={[s.sig, st.status === 'failed' && { color: theme.danger }]}>
+                      {st.sig.slice(0, 8)}…{st.sig.slice(-6)} · {st.status} ↗
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={s.muted}>{new Date(item.at).toLocaleString()}</Text>
+            </View>
+          )}
+        />
+      )}
+    </View>
+  )
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.bg },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 },
+  title: { color: theme.text, fontSize: 22, fontWeight: '800' },
+  ghost: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  ghostText: { color: theme.text },
+  row: { backgroundColor: theme.card, borderRadius: 12, borderWidth: 1, borderColor: theme.line, padding: 12, flexDirection: 'row', gap: 8 },
+  kind: { color: theme.text, fontWeight: '700' },
+  muted: { color: theme.muted, fontSize: 12 },
+  sig: { color: theme.accent, fontSize: 12 },
+})

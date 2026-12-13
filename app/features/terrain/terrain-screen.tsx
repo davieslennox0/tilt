@@ -26,6 +26,8 @@ import {
 import { Label, Orbit, Picker, SceneNode, TerrainScene } from './terrain-scene'
 import { ArcSlider, TimeframeControl } from './controls'
 import { NodeSheet } from './node-sheet'
+import { CopilotStrip } from '@/features/copilot/copilot-strip'
+import type { Card } from '@/features/copilot/copilot-types'
 
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 2 })}`
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x * 100)}%`)
@@ -46,7 +48,17 @@ export function useRisk(owner: string, tf: Timeframe) {
   })
 }
 
-export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList: () => void }) {
+export function TerrainScreen({
+  owner,
+  onShowList,
+  onShowActivity,
+  onTwap,
+}: {
+  owner: string
+  onShowList: () => void
+  onShowActivity: () => void
+  onTwap?: (c: Card) => void
+}) {
   const [tf, setTf] = useState<Timeframe>('24h')
   const [slider, setSlider] = useState(0.5)
   const [selected, setSelected] = useState<number | null>(null)
@@ -135,6 +147,9 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
       <View style={s.header}>
         <View>
           <Text style={s.brand}>TILT</Text>
+          <Pressable onPress={onShowActivity} hitSlop={8}>
+            <Text style={s.navLink}>Activity ›</Text>
+          </Pressable>
           {r && <Text style={s.muted}>{usd(r.totals.exitUsd)} exit value</Text>}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
@@ -218,6 +233,8 @@ export function TerrainScreen({ owner, onShowList }: { owner: string; onShowList
         )}
       </View>
 
+      <CopilotStrip owner={owner} tf={tf} onTwap={onTwap} />
+
       <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
 
       <NodeSheet
@@ -242,6 +259,7 @@ const s = StyleSheet.create({
   brand: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: 4 },
   vol: { color: theme.text, fontSize: 22, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
+  navLink: { color: theme.accent, fontSize: 12, fontWeight: '600', marginTop: 2 },
   danger: { color: theme.danger, textAlign: 'center', paddingHorizontal: 24 },
   canvasWrap: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
