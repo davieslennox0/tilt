@@ -13,7 +13,8 @@
     "lint": "expo lint --fix",
     "lint:check": "expo lint",
     "start": "expo start",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "vitest run"
   },
   "displayName": "Expo Web3.js Minimal example",
   "description": "A minimal template for building a Solana mobile app with Expo and React Native.",

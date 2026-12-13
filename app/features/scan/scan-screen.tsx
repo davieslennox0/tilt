@@ -9,7 +9,7 @@ import type { Holding } from './scan-types'
 const usd = (n: number) =>
   n >= 1000 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : `$${n.toFixed(n >= 1 ? 2 : 4)}`
 
-export function ScanScreen({ owner }: { owner: string }) {
+export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => void }) {
   const { disconnect } = useMobileWallet()
   const scan = useWalletScan(owner)
 
@@ -20,9 +20,16 @@ export function ScanScreen({ owner }: { owner: string }) {
           <Text style={s.brand}>TILT</Text>
           <Text style={s.muted}>{ellipsify(owner, 6)} · mainnet</Text>
         </View>
-        <Pressable onPress={() => disconnect()} style={s.ghostBtn}>
-          <Text style={s.ghostBtnText}>Disconnect</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {onBack && (
+            <Pressable onPress={onBack} style={s.ghostBtn}>
+              <Text style={s.ghostBtnText}>Terrain</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={() => disconnect()} style={s.ghostBtn}>
+            <Text style={s.ghostBtnText}>Disconnect</Text>
+          </Pressable>
+        </View>
       </View>
 
       {scan.isLoading ? (
