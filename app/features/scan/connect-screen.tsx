@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { useWallet } from '@/features/wallet/use-wallet'
 import { theme } from '@/constants/theme'
 
 export function ConnectScreen() {
-  const { connect } = useMobileWallet()
+  const { connect } = useWallet()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

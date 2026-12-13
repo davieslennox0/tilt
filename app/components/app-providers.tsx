@@ -6,7 +6,7 @@ import { useNetwork } from '@/features/network/use-network'
 
 import { AppConfig } from '@/constants/app-config'
 
-const identity = { name: AppConfig.name, uri: AppConfig.uri, icon: 'icon.png' }
+const identity = { name: AppConfig.name, uri: AppConfig.uri, icon: '/icon.png' }
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
   return (

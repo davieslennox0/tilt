@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { VersionedTransaction } from '@solana/web3.js'
 import { toByteArray } from 'react-native-quick-base64'
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { useWallet } from '@/features/wallet/use-wallet'
 import { AppConfig } from '@/constants/app-config'
 import type { Timeframe } from '@/features/terrain/risk-types'
 import type { BuildResult, Card, CardsResult } from './copilot-types'
@@ -35,7 +35,7 @@ export type ExecResult = { signatures: string[]; built: number; errors: BuildRes
  * sends the whole batch in one MWA session.
  */
 export function useExecuteCard(owner: string) {
-  const { signAndSendTransactions } = useMobileWallet()
+  const { signAndSendTransactions } = useWallet()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (card: Card): Promise<ExecResult> => {

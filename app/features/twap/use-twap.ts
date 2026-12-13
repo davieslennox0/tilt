@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { VersionedTransaction } from '@solana/web3.js'
 import { toByteArray } from 'react-native-quick-base64'
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { useWallet } from '@/features/wallet/use-wallet'
 import { AppConfig } from '@/constants/app-config'
 import type { BuildResult, Card } from '@/features/copilot/copilot-types'
 
@@ -67,7 +67,7 @@ export function useCreateTwap(owner: string, pushToken: string | null) {
 
 /** Build the due slice (re-quoted now), refuse stale quotes, sign + send the batch, report. */
 export function useSignSlice(owner: string) {
-  const { signAndSendTransactions } = useMobileWallet()
+  const { signAndSendTransactions } = useWallet()
   const invalidate = useInvalidate(owner)
   return useMutation({
     mutationFn: async (t: Twap) => {
