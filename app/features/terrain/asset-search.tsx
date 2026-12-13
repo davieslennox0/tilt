@@ -1,3 +1,4 @@
+import { fetchData } from '@/features/net/fetch-data'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
@@ -26,7 +27,7 @@ function useAssetSearch(q: string, enabled: boolean) {
     staleTime: 5 * 60_000,
     placeholderData: (prev) => prev,
     queryFn: async (): Promise<ListedAsset[]> => {
-      const res = await fetch(`${AppConfig.apiUrl}/market/search?q=${encodeURIComponent(q)}`)
+      const res = await fetchData(`${AppConfig.apiUrl}/market/search?q=${encodeURIComponent(q)}`)
       if (!res.ok) throw new Error('Search is unavailable right now.')
       return (await res.json()).assets
     },

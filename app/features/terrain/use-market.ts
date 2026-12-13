@@ -1,3 +1,4 @@
+import { fetchData } from '@/features/net/fetch-data'
 import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
 import { untilRollover } from './use-live-prices'
@@ -14,7 +15,7 @@ export function useMarket(tf: Timeframe, enabled: boolean, picks: string[]) {
     refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
     queryFn: async (): Promise<MarketResult> => {
-      const res = await fetch(`${AppConfig.apiUrl}/market/risk?tf=${tf}${add ? `&add=${add}` : ''}`)
+      const res = await fetchData(`${AppConfig.apiUrl}/market/risk?tf=${tf}${add ? `&add=${add}` : ''}`)
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? `Market data failed (${res.status})`)

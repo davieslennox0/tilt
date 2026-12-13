@@ -1,3 +1,4 @@
+import { fetchData } from '@/features/net/fetch-data'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
@@ -64,7 +65,7 @@ export function useRisk(owner: string | undefined, tf: Timeframe) {
     refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
     queryFn: async (): Promise<RiskResult> => {
-      const res = await fetch(`${AppConfig.apiUrl}/wallet/${owner}/risk?tf=${tf}`)
+      const res = await fetchData(`${AppConfig.apiUrl}/wallet/${owner}/risk?tf=${tf}`)
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? `Risk failed (${res.status})`)

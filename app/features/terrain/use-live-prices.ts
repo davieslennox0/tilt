@@ -1,3 +1,4 @@
+import { fetchData } from '@/features/net/fetch-data'
 import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
 import type { AssetRisk } from './risk-types'
@@ -14,7 +15,7 @@ export function useLivePrices(mints: string[]): Record<string, number> {
     refetchOnWindowFocus: true,
     staleTime: POLL_MS,
     queryFn: async (): Promise<Record<string, number>> => {
-      const res = await fetch(`${AppConfig.apiUrl}/prices?mints=${key}`)
+      const res = await fetchData(`${AppConfig.apiUrl}/prices?mints=${key}`)
       if (!res.ok) throw new Error(`Prices failed (${res.status})`)
       return (await res.json()).prices
     },

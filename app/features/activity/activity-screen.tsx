@@ -1,3 +1,4 @@
+import { fetchData } from '@/features/net/fetch-data'
 import React, { useState } from 'react'
 import {
   ActivityIndicator,
@@ -23,7 +24,7 @@ export function useActivity(owner: string) {
     queryKey: ['activity', owner],
     refetchInterval: 15_000,
     queryFn: async (): Promise<Item[]> => {
-      const res = await fetch(`${AppConfig.apiUrl}/wallet/${owner}/activity`)
+      const res = await fetchData(`${AppConfig.apiUrl}/wallet/${owner}/activity`)
       if (!res.ok) throw new Error(`Activity failed (${res.status})`)
       return (await res.json()).items
     },

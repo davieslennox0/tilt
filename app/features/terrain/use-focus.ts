@@ -1,9 +1,10 @@
+import { fetchData } from '@/features/net/fetch-data'
 import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
 import type { Bar, Timeframe } from './risk-types'
 
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${AppConfig.apiUrl}${path}`)
+  const res = await fetchData(`${AppConfig.apiUrl}${path}`)
   if (!res.ok) throw new Error(`Request failed (${res.status})`)
   return res.json()
 }
