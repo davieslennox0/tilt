@@ -14,5 +14,8 @@ rm -rf "$HERE/dist" && mv "$HERE/dist.new" "$HERE/dist"
 npm ci --omit=dev --no-fund --no-audit >/dev/null
 pm2 startOrReload ecosystem.config.cjs --update-env >/dev/null
 pm2 save >/dev/null
-sleep 3
-curl -sf http://127.0.0.1:8790/health >/dev/null && echo "tilt-api healthy" || { echo "health check failed"; pm2 logs tilt-api --lines 30 --nostream; exit 1; }
+for i in $(seq 1 15); do
+  sleep 2
+  curl -sf http://127.0.0.1:8790/health >/dev/null && { echo "tilt-api healthy"; exit 0; }
+done
+echo "health check failed"; pm2 logs tilt-api --lines 30 --nostream; exit 1
