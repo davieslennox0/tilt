@@ -11,7 +11,7 @@
 
 Your Solana portfolio as 3D risk terrain. Spot hidden risk, swipe to hedge.
 
-<!-- 74 characters -->
+<!-- 75 characters -->
 
 ## Long description
 

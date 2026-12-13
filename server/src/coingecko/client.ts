@@ -38,6 +38,11 @@ export class CoinGecko {
     return this.o.cache.wrap(`cg:${path}`, ENDPOINTS[id].ttlMs, () => this.fetchJson<T>(id, path))
   }
 
+  /** Rate-limited fetch with no response caching (for large responses where only a derived value is cached). */
+  raw<T>(id: EndpointId, path: string): Promise<T> {
+    return this.fetchJson<T>(id, path)
+  }
+
   private async fetchJson<T>(id: EndpointId, path: string, attempt = 0): Promise<T> {
     await this.bucket.take()
     let res: Response

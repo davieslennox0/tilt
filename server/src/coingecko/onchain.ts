@@ -54,6 +54,8 @@ export type PoolSummary = {
   reserveUsd: number
   volume24hUsd: number
   baseIsToken: boolean
+  /** this pool's USD price for the held token (base or quote side) */
+  priceUsd: number | null
   url: string
 }
 
@@ -140,6 +142,11 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
     reserveUsd: num(a.reserve_in_usd),
     volume24hUsd: num(a.volume_usd?.h24),
     baseIsToken: isBase(best),
+    priceUsd: isBase(best)
+      ? a.base_token_price_usd != null ? num(a.base_token_price_usd) : null
+      : best.relationships?.quote_token?.data.id === `solana_${mint}` && a.quote_token_price_usd != null
+        ? num(a.quote_token_price_usd)
+        : null,
     url: `https://www.geckoterminal.com/solana/pools/${a.address}`,
   }
 }
