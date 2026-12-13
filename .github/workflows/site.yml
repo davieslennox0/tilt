@@ -1,0 +1,31 @@
+# Builds and checks the website. Publish the result on the server with site/deploy.sh.
+name: site
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: OUT="$RUNNER_TEMP/site" bash site/build.sh
+        env:
+          CONTACT_EMAIL: davieslennox0@gmail.com
+          APK_URL: /tilt.apk
+      - name: Check scripts and local links
+        run: python3 site/check.py "$RUNNER_TEMP/site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          retention-days: 14
