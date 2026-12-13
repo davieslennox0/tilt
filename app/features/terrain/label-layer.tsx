@@ -15,7 +15,7 @@ export function LabelLayer({ sink }: { sink: LabelSink }) {
     }
   }, [sink])
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
       {labels.map((l) => (
         <Text
           key={l.i}

@@ -159,7 +159,7 @@ export function TerrainScreen({
     const current = portfolioVolAnn(base.w0, base.cov, map.barSeconds)
     const projected = portfolioVolAnn(w, base.cov, map.barSeconds)
     // many overlapping peaks add up, so the market map is drawn lower
-    const scale = isMarket ? 0.45 : current > 0 ? Math.min(1.4, Math.max(0.15, projected / current)) : 1
+    const scale = isMarket ? 0.55 : current > 0 ? Math.min(1.4, Math.max(0.15, projected / current)) : 1
     const peaks: Peak[] = base.assets.map((a, i) => ({
       x: base.pos[i][0],
       z: base.pos[i][1],

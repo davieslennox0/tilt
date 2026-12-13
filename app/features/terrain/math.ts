@@ -91,7 +91,7 @@ export const FLAT = '#8A93A0'
 /** |open→close| below this is a doji. */
 export const DOJI = 0.0005
 /** World height of one full scale unit (the 95th-percentile move). */
-export const CANDLE_HEIGHT = 1.5
+export const CANDLE_HEIGHT = 2.2
 /** Quiet windows aren't magnified beyond this, so noise doesn't look like a move. */
 const MIN_SCALE = 0.001
 
@@ -177,7 +177,7 @@ export function fitRadius(points: Vec3[], centreY: number, pitch: number, fov: n
       const towards = cp * (x * st + z * ct) + sp * y
       const right = x * ct - z * st
       const up = cp * y - sp * (x * st + z * ct)
-      r = Math.max(r, Math.abs(right) / (tanX * 0.93) + towards, Math.abs(up) / (tanY * 0.88) + towards)
+      r = Math.max(r, Math.abs(right) / (tanX * 0.98) + towards, Math.abs(up) / (tanY * 0.9) + towards)
     }
   }
   return Math.min(24, Math.max(5, r))

@@ -30,7 +30,7 @@ export type Picker = (nx: number, ny: number) => number | null
 
 export const MAX_CANDLES = 25
 const FOV = 45
-const PITCH = 38 // degrees above the horizon
+const PITCH = 40 // degrees above the horizon
 const HEIGHT = 3
 const HALF = 18 // terrain half-size; runs out past the fog so there's no visible edge
 const SEG = 72
@@ -45,11 +45,19 @@ const TICK_DOWN = new THREE.Color('#FCA5A5')
 function heightAt(peaks: Peak[], scale: number, x: number, z: number) {
   let h = 0
   for (const n of peaks) {
-    const s = 0.55 + n.width * 0.5
+    const s = 0.4 + n.width * 0.4
     const d2 = (x - n.x) ** 2 + (z - n.z) ** 2
     h += n.elevation * scale * HEIGHT * Math.exp(-d2 / (2 * s * s))
   }
   return h
+}
+
+/** Highest ground under the candle's footprint, so a slope never buries part of the body. */
+function groundAt(peaks: Peak[], scale: number, p: Peak) {
+  const r = p.width / 2
+  let y = heightAt(peaks, scale, p.x, p.z)
+  for (const dx of [-r, 0, r]) for (const dz of [-r, 0, r]) y = Math.max(y, heightAt(peaks, scale, p.x + dx, p.z + dz))
+  return y + 0.02
 }
 
 function Heightfield({ peaks, scale }: { peaks: Peak[]; scale: number }) {
@@ -148,7 +156,7 @@ function Candles({
         ...n.shape,
         x: peaks[i].x,
         z: peaks[i].z,
-        y: heightAt(peaks, scale, peaks[i].x, peaks[i].z),
+        y: groundAt(peaks, scale, peaks[i]),
         width: n.width,
         color: new THREE.Color(n.color),
       })),
@@ -315,7 +323,7 @@ function CameraRig({
     const points: Vec3[] = []
     let top = 0
     peaks.forEach((p, i) => {
-      const y = heightAt(peaks, scale, p.x, p.z)
+      const y = groundAt(peaks, scale, p)
       const high = y + nodes[i].shape.top + 0.25
       top = Math.max(top, high)
       for (const dx of [-0.5, 0.5])
