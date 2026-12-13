@@ -5,17 +5,18 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { theme } from '@/constants/theme'
 import type { Timeframe } from '@/features/terrain/risk-types'
 import type { Card } from './copilot-types'
-import { useCards, useExecuteCard } from './use-copilot'
+import { ConfirmSheet } from './confirm-sheet'
+import { ExecResult, useCards } from './use-copilot'
 
 const THRESHOLD = 110
 
 /**
- * One hedge card at a time. Swipe right to execute (the wallet still asks to sign),
- * swipe left to skip. TWAP cards hand off to `onTwap`.
+ * One hedge card at a time. Swipe right to open the confirm sheet, swipe left to skip.
+ * TWAP cards hand off to `onTwap`.
  */
 export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timeframe; onTwap?: (c: Card) => void }) {
   const cards = useCards(owner, tf)
-  const exec = useExecuteCard(owner)
+  const [confirming, setConfirming] = useState<Card | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
   const [toast, setToast] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null)
   const x = useRef(new Animated.Value(0)).current
@@ -25,33 +26,26 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
   const card = queue[0]
 
   const reset = () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start()
-  const fly = (dir: 1 | -1, then: () => void) =>
-    Animated.timing(x, { toValue: dir * 500, duration: 180, useNativeDriver: true }).start(() => {
+  const skip = (then: () => void) =>
+    Animated.timing(x, { toValue: -500, duration: 180, useNativeDriver: true }).start(() => {
       x.setValue(0)
       then()
     })
 
-  const run = (c: Card) => {
-    if (c.mode === 'twap') {
-      onTwap?.(c)
-      reset()
-      return
-    }
+  const act = (c: Card) => {
     setToast(null)
-    exec.mutate(c, {
-      onSuccess: (r) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        setToast({
-          text: `Sent ${r.signatures.length} swap${r.signatures.length === 1 ? '' : 's'}${r.errors.length ? ` · ${r.errors.length} skipped` : ''}`,
-          tone: 'good',
-        })
-        setSkipped((s) => [...s, c.id])
-      },
-      onError: (e) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-        setToast({ text: (e as Error).message, tone: 'bad' })
-      },
+    if (c.mode === 'twap') onTwap?.(c)
+    else setConfirming(c)
+    reset()
+  }
+  const sent = (c: Card, r: ExecResult) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    setConfirming(null)
+    setToast({
+      text: `Sent ${r.signatures.length} swap${r.signatures.length === 1 ? '' : 's'}${r.errors.length ? ` · ${r.errors.length} skipped` : ''}`,
+      tone: 'good',
     })
+    setSkipped((s) => [...s, c.id])
   }
 
   const pan = usePanGesture({
@@ -68,11 +62,9 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
     },
     onDeactivate: (e) => {
       armed.current = 0
-      if (!card || exec.isPending) return reset()
-      if (e.translationX > THRESHOLD) {
-        if (card.mode === 'twap') return run(card)
-        fly(1, () => run(card))
-      } else if (e.translationX < -THRESHOLD) fly(-1, () => setSkipped((s) => [...s, card.id]))
+      if (!card) return reset()
+      if (e.translationX > THRESHOLD) act(card)
+      else if (e.translationX < -THRESHOLD) skip(() => setSkipped((s) => [...s, card.id]))
       else reset()
     },
   })
@@ -116,7 +108,7 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
       <View style={s.under}>
         <Animated.Text style={[s.underText, { color: theme.danger, opacity: skipOpacity }]}>Skip</Animated.Text>
         <Animated.Text style={[s.underText, { color: theme.accent, opacity: goOpacity }]}>
-          {card.mode === 'twap' ? 'Schedule TWAP' : 'Execute'}
+          {card.mode === 'twap' ? 'Schedule TWAP' : 'Review swap'}
         </Animated.Text>
       </View>
       <GestureDetector gesture={pan}>
@@ -145,18 +137,22 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
               {queue.length > 1 ? `1 of ${queue.length}` : ''} {cards.data?.source === 'rules' ? '· rules' : ''}
             </Text>
           </View>
-          {exec.isPending ? (
-            <View style={s.overlay}>
-              <ActivityIndicator color={theme.accent} />
-              <Text style={s.muted}>Re-quoting and building…</Text>
-            </View>
-          ) : null}
         </Animated.View>
       </GestureDetector>
       {toast ? (
         <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text>
       ) : (
-        <Text style={s.hint}>Swipe → to act · ← to skip</Text>
+        <Text style={s.hint}>Swipe → to review · ← to skip</Text>
+      )}
+      {confirming && (
+        <ConfirmSheet
+          key={confirming.id}
+          owner={owner}
+          card={confirming}
+          onTwap={onTwap && ((c) => (setConfirming(null), onTwap(c)))}
+          onSent={(r) => sent(confirming, r)}
+          onClose={() => setConfirming(null)}
+        />
       )}
     </View>
   )
@@ -193,12 +189,4 @@ const s = StyleSheet.create({
   hint: { color: theme.muted, fontSize: 11, textAlign: 'center', marginTop: 4 },
   toast: { color: theme.accent, fontSize: 12, textAlign: 'center', marginTop: 4 },
   link: { color: theme.accent, fontSize: 12, fontWeight: '600' },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(20,23,28,0.92)',
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
 })

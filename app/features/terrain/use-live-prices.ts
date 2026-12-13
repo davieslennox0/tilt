@@ -11,6 +11,7 @@ export function useLivePrices(mints: string[]): Record<string, number> {
     queryKey: ['prices', key],
     enabled: key.length > 0,
     refetchInterval: POLL_MS,
+    refetchOnWindowFocus: true,
     staleTime: POLL_MS,
     queryFn: async (): Promise<Record<string, number>> => {
       const res = await fetch(`${AppConfig.apiUrl}/prices?mints=${key}`)

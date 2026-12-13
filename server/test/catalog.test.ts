@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Listed, rankMatches } from '../src/market/catalog.js'
+import { isCashLike, Listed, rankMatches } from '../src/market/catalog.js'
 import { MarketToken, withPicks } from '../src/routes/market.js'
 import { MAX_NODES } from '../src/routes/risk.js'
 
@@ -15,6 +15,13 @@ describe('rankMatches', () => {
     expect(rankMatches(index, 'NVDA', 10)[0].symbol).toBe('NVDAx')
     expect(rankMatches(index, 'm-Bonk', 10)[0].symbol).toBe('BONK')
     expect(rankMatches(index, '  ', 10)).toEqual([])
+  })
+})
+
+describe('isCashLike', () => {
+  it('catches dollar and euro tokens only', () => {
+    expect(['usdc', 'PYUSD', 'syrupUSDC', 'EURC'].every(isCashLike)).toBe(true)
+    expect(['SOL', 'JUP', 'NEURAL', 'PUMP'].some(isCashLike)).toBe(false)
   })
 })
 

@@ -1,7 +1,8 @@
 import React from 'react'
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { theme } from '@/constants/theme'
-import type { AssetRisk, Drift, MarketAsset } from './risk-types'
+import { candleChange, candleColor } from './math'
+import type { AssetRisk, Drift, MarketAsset, Timeframe } from './risk-types'
 import { price, signedPct } from './market-ui'
 
 const usd = (n: number) =>
@@ -10,13 +11,16 @@ const pct = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x 
 
 export function NodeSheet({
   asset,
+  tf,
   held,
   referenceUsd = 1000,
   drift,
   rhoSol,
   onClose,
 }: {
+  /** its candle already carries the live price as the close */
   asset: AssetRisk | MarketAsset | null
+  tf: Timeframe
   /** the wallet's own position in this token, if any */
   held?: AssetRisk
   /** order size behind the market map's impact figure */
@@ -26,6 +30,8 @@ export function NodeSheet({
   onClose: () => void
 }) {
   const L = asset?.liquidity
+  const candle = asset?.candle
+  const change = candleChange(candle)
   return (
     <Modal visible={!!asset} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} />
@@ -43,14 +49,6 @@ export function NodeSheet({
               {'kind' in asset ? (
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={s.big}>{price(asset.priceUsd)}</Text>
-                  <Text
-                    style={[
-                      s.muted,
-                      asset.change != null && { color: asset.change >= 0 ? theme.accent : theme.danger },
-                    ]}
-                  >
-                    {signedPct(asset.change)}
-                  </Text>
                 </View>
               ) : (
                 <View style={{ alignItems: 'flex-end' }}>
@@ -59,6 +57,31 @@ export function NodeSheet({
                 </View>
               )}
             </View>
+
+            {candle && (
+              <View style={s.card}>
+                <View style={s.ohlcRow}>
+                  <Text style={s.cardTitle}>{tf} CANDLE</Text>
+                  <Text style={[s.statValue, { color: candleColor(change) }]}>{signedPct(change)}</Text>
+                </View>
+                <View style={s.ohlcRow}>
+                  {(
+                    [
+                      ['Open', candle.o],
+                      ['High', candle.h],
+                      ['Low', candle.l],
+                      ['Close (live)', candle.c],
+                    ] as const
+                  ).map(([label, v]) => (
+                    <View key={label} style={{ gap: 2 }}>
+                      <Text style={s.muted}>{label}</Text>
+                      <Text style={s.ohlc}>{price(v)}</Text>
+                    </View>
+                  ))}
+                </View>
+                {candle.bars === 0 && <Text style={s.muted}>No trades in this window; showing the last price.</Text>}
+              </View>
+            )}
 
             {asset.lowConfidence && (
               <Text style={s.badge}>Low confidence: fewer than 30 traded bars in this window</Text>
@@ -173,6 +196,8 @@ const s = StyleSheet.create({
   stat: { width: '50%', gap: 2 },
   statValue: { fontSize: 16, fontWeight: '600' },
   card: { backgroundColor: theme.bg, borderRadius: 14, padding: 14, gap: 4, borderWidth: 1, borderColor: theme.line },
+  ohlcRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  ohlc: { color: theme.text, fontSize: 14, fontWeight: '600' },
   cardTitle: { color: theme.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
   link: { paddingVertical: 10 },
   linkText: { color: theme.accent, fontSize: 14, fontWeight: '600' },

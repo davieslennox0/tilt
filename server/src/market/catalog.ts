@@ -3,6 +3,7 @@ import { deepestIncluded, tokensMulti } from '../coingecko/onchain.js'
 import type { TieredCache } from '../lib/cache.js'
 import { STABLE_MINTS } from '../risk/stats.js'
 import { loadRegistry } from '../risk/xstock.js'
+import { WSOL_MINT } from '../solana/rpc.js'
 
 /** Below this a candle would mostly be noise. */
 export const MIN_LISTED_RESERVE_USD = 25_000
@@ -14,6 +15,9 @@ export type ListedAsset = Listed & { priceUsd: number | null; reserveUsd: number
 type CoinListEntry = { id: string; symbol: string; name: string; platforms: Record<string, string | null> }
 type CoinMarket = { id: string; symbol: string; name: string; market_cap: number | null }
 
+/** Dollar and euro tokens barely move, so they have no place on a candle map. */
+export const isCashLike = (symbol: string) => /usd|eurc?$/i.test(symbol)
+
 /** Best match first: exact symbol, symbol prefix, name prefix, then anywhere. A full mint address also matches. */
 export function rankMatches(index: Listed[], query: string, limit: number): Listed[] {
   const q = query.trim().toLowerCase()
@@ -23,6 +27,8 @@ export function rankMatches(index: Listed[], query: string, limit: number): List
     const sym = x.symbol.toLowerCase()
     const name = x.name.toLowerCase()
     if (sym === q || sym === `${q}x`) return 1
+    // "apple" should find Apple's stock before a joke coin with that ticker
+    if (x.kind === 'xstock' && name.startsWith(q)) return 1
     if (name === q) return 2
     if (sym.startsWith(q)) return 3
     if (name.startsWith(q)) return 4
@@ -48,11 +54,12 @@ export class Catalog {
   /** Every CoinGecko-listed coin with a Solana mint. Kept parsed in memory: it is searched on each keystroke. */
   async listed(): Promise<Listed[]> {
     if (this.index && Date.now() - this.index.at < 6 * HOURS) return this.index.list
-    const list = await this.cache.wrap('catalog:listed:v1', 24 * HOURS, async () => {
+    const list = await this.cache.wrap('catalog:listed:v2', 24 * HOURS, async () => {
       const coins = await this.cg.raw<CoinListEntry[]>('coinsList', '/coins/list?include_platform=true')
       return coins.flatMap((c): Listed[] => {
         const mint = c.platforms?.solana
-        if (!mint || STABLE_MINTS.has(mint)) return []
+        if (!mint || STABLE_MINTS.has(mint) || isCashLike(c.symbol)) return []
+        if (mint === WSOL_MINT) return [{ mint, symbol: 'SOL', name: 'Solana', kind: 'crypto' }]
         const xstock = c.id.endsWith('-xstock')
         const symbol = xstock ? c.symbol.toUpperCase().replace(/X$/, 'x') : c.symbol.toUpperCase()
         return [{ mint, symbol, name: c.name, kind: xstock ? 'xstock' : 'crypto' }]
@@ -86,7 +93,7 @@ export class Catalog {
 
   /** What the list shows before anything is typed: Solana coins by market cap, then xStocks by depth. */
   browse(): Promise<ListedAsset[]> {
-    return this.cache.wrap('catalog:browse:v1', HOURS, async () => {
+    return this.cache.wrap('catalog:browse:v2', HOURS, async () => {
       const [listed, { byMint }, markets] = await Promise.all([
         this.listed(),
         loadRegistry(this.cg, this.cache),
@@ -96,9 +103,10 @@ export class Catalog {
         ),
       ])
       const rank = new Map(markets.map((m, i) => [m.id, i]))
+      const place = (x: Listed) => (x.mint === WSOL_MINT ? -1 : rank.get(byMint[x.mint])!)
       const crypto = listed
-        .filter((x) => x.kind === 'crypto' && rank.has(byMint[x.mint]))
-        .sort((a, b) => rank.get(byMint[a.mint])! - rank.get(byMint[b.mint])!)
+        .filter((x) => x.kind === 'crypto' && (x.mint === WSOL_MINT || rank.has(byMint[x.mint])))
+        .sort((a, b) => place(a) - place(b))
       const stocks = await this.withMarkets(listed.filter((x) => x.kind === 'xstock'))
       return [...(await this.withMarkets(crypto)), ...stocks.sort((a, b) => b.reserveUsd - a.reserveUsd)]
     })

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { reportCrash } from '@/crash-guard'
 import { theme } from '@/constants/theme'
 
-type Props = { children: React.ReactNode; onShowList: () => void }
+type Props = { children: React.ReactNode; onFallback: () => void; fallbackLabel: string }
 
 /** If 3D can't start on this device, the rest of Tilt still works from the holdings list. */
 export class TerrainBoundary extends React.Component<Props, { error: Error | null }> {
@@ -22,8 +22,8 @@ export class TerrainBoundary extends React.Component<Props, { error: Error | nul
         <Text selectable style={s.body}>
           {this.state.error.message}
         </Text>
-        <Pressable style={s.btn} onPress={this.props.onShowList}>
-          <Text style={s.btnText}>Show holdings instead</Text>
+        <Pressable style={s.btn} onPress={this.props.onFallback}>
+          <Text style={s.btnText}>{this.props.fallbackLabel}</Text>
         </Pressable>
       </View>
     )

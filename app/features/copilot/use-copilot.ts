@@ -29,25 +29,38 @@ export function useCards(owner: string, tf: Timeframe) {
 
 export type ExecResult = { signatures: string[]; built: number; errors: BuildResult['errors'] }
 
-/**
- * Instant execution: the server re-quotes and builds fresh transactions; we refuse to
- * sign anything whose quote is older than 20 s (rebuild once), then the wallet signs and
- * sends the whole batch in one MWA session.
- */
-export function useExecuteCard(owner: string) {
+/** Never hand the wallet a quote with less life than this left. */
+const SIGN_MARGIN_MS = 2_000
+/** A build plus the local time until which it may be signed. */
+export type SignableBuild = BuildResult & { signBy: number }
+
+/** Re-quotes and builds the card's swaps. Kept only while the confirm sheet is open. */
+export function useBuild(owner: string, card: Card) {
+  return useQuery({
+    queryKey: ['build', owner, card.id],
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    queryFn: async (): Promise<SignableBuild> => {
+      const asked = Date.now()
+      const b = await api<BuildResult>('/execute/build', {
+        method: 'POST',
+        body: JSON.stringify({ owner, cardId: card.id, mode: 'instant', action: card.action }),
+      })
+      // the answer's travel time counts against the quote
+      const travel = Math.min(Date.now() - asked, 3_000)
+      return { ...b, signBy: Date.now() + (b.expiresAt - b.serverNow) - travel - SIGN_MARGIN_MS }
+    },
+  })
+}
+
+/** Signs and sends exactly the build the user saw, in one wallet session, then reports the signatures. */
+export function useSendBuild(owner: string) {
   const { signAndSendTransactions } = useWallet()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (card: Card): Promise<ExecResult> => {
-      if (card.mode === 'twap') throw new Error('twap')
-      const build = () =>
-        api<BuildResult>('/execute/build', {
-          method: 'POST',
-          body: JSON.stringify({ owner, cardId: card.id, mode: 'instant', action: card.action }),
-        })
-      let b = await build()
-      if (Date.now() > b.expiresAt - 3_000) b = await build() // never sign a stale quote
-      if (Date.now() > b.expiresAt) throw new Error('Quote expired before signing. Try again.')
+    mutationFn: async ({ card, build: b }: { card: Card; build: SignableBuild }): Promise<ExecResult> => {
+      if (Date.now() > b.signBy) throw new Error('This quote has expired. Refresh it and try again.')
       const txs = b.legs.map((l) => VersionedTransaction.deserialize(toByteArray(l.tx)))
       const signatures = (await signAndSendTransactions(txs, b.minContextSlot)) as unknown as string[]
       await api('/execute/report', {

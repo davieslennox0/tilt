@@ -1,5 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { PropsWithChildren } from 'react'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { PropsWithChildren, useEffect } from 'react'
+import { AppState } from 'react-native'
 import { NetworkProvider } from '@/features/network/network-provider'
 import { MobileWalletProvider } from '@wallet-ui/react-native-web3js'
 import { useNetwork } from '@/features/network/use-network'
@@ -7,8 +8,15 @@ import { useNetwork } from '@/features/network/use-network'
 import { AppConfig } from '@/constants/app-config'
 
 const identity = { name: AppConfig.name, uri: AppConfig.uri, icon: '/icon.png' }
-const queryClient = new QueryClient()
+// Coming back from the wallet shouldn't refetch everything; live queries opt in.
+const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
+
 export function AppProviders({ children }: PropsWithChildren) {
+  // polling stops while Tilt is in the background
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'))
+    return () => sub.remove()
+  }, [])
   return (
     <QueryClientProvider client={queryClient}>
       <NetworkProvider>

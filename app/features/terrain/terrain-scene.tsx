@@ -356,11 +356,13 @@ function Bridge({
   hit,
   pickerRef,
   nodes,
+  selected,
   revealAll,
   labels,
 }: SceneState & {
   pickerRef: MutableRefObject<Picker | null>
   nodes: SceneNode[]
+  selected: number | null
   revealAll: boolean
   labels: LabelSink
 }) {
@@ -374,7 +376,11 @@ function Bridge({
       return raycaster.intersectObject(m, false)[0]?.instanceId ?? null
     }
   }, [camera, hit, pickerRef, raycaster])
-  const order = useMemo(() => nodes.map((_, i) => i).sort((a, b) => nodes[b].width - nodes[a].width), [nodes])
+  // the selected candle's label always shows, then larger candles win
+  const order = useMemo(() => {
+    const rank = (i: number) => (i === selected ? Infinity : nodes[i].width)
+    return nodes.map((_, i) => i).sort((a, b) => rank(b) - rank(a))
+  }, [nodes, selected])
   const last = useRef(0)
   const sent = useRef('')
   useFrame(() => {
@@ -410,6 +416,8 @@ export function TerrainScene(props: {
   orbit: MutableRefObject<Orbit>
   pickerRef: MutableRefObject<Picker | null>
   fitKey: string
+  /** pauses the idle rotation, e.g. while a sheet covers the map */
+  still: boolean
   revealAll: boolean
   labels: LabelSink
 }) {
@@ -429,7 +437,7 @@ export function TerrainScene(props: {
         peaks={peaks}
         nodes={nodes}
         scale={scale}
-        still={selected != null}
+        still={props.still}
       />
       <Heightfield peaks={peaks} scale={scale} />
       <Candles
@@ -446,6 +454,7 @@ export function TerrainScene(props: {
         hit={hit}
         pickerRef={props.pickerRef}
         nodes={nodes}
+        selected={selected}
         revealAll={props.revealAll}
         labels={props.labels}
       />

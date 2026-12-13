@@ -46,5 +46,8 @@ export type BuildResult = {
   legs: BuiltLeg[]
   errors: { inputMint: string; outputMint: string; error: string }[]
   expiresAt: number
+  /** server clock when it answered, so a wrong phone clock can't stretch or cut the quote's life */
+  serverNow: number
+  decimals: Record<string, number | null>
   minContextSlot: number
 }
