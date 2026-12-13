@@ -6,7 +6,13 @@ import { pickDeepest, CgPool, CgToken } from '../src/coingecko/onchain.js'
 import { buildHoldings } from '../src/routes/wallet.js'
 
 const acct = (mint: string, amount: string, decimals: number) => ({
-  account: { data: { parsed: { info: { mint, tokenAmount: { amount, decimals, uiAmountString: String(Number(amount) / 10 ** decimals) } } } } },
+  account: {
+    data: {
+      parsed: {
+        info: { mint, tokenAmount: { amount, decimals, uiAmountString: String(Number(amount) / 10 ** decimals) } },
+      },
+    },
+  },
 })
 
 describe('TokenBucket', () => {
@@ -56,33 +62,101 @@ describe('pickDeepest / buildHoldings', () => {
   const pool = (addr: string, reserve: string): CgPool => ({
     id: `solana_${addr}`,
     type: 'pool',
-    attributes: { address: addr, name: addr, reserve_in_usd: reserve, base_token_price_usd: null, quote_token_price_usd: null },
+    attributes: {
+      address: addr,
+      name: addr,
+      reserve_in_usd: reserve,
+      base_token_price_usd: null,
+      quote_token_price_usd: null,
+    },
   })
   it('picks max reserve_in_usd', () => {
-    expect(pickDeepest([pool('a', '10'), pool('b', '1000'), pool('c', null as unknown as string)], 'm')?.address).toBe('b')
+    expect(pickDeepest([pool('a', '10'), pool('b', '1000'), pool('c', null as unknown as string)], 'm')?.address).toBe(
+      'b',
+    )
     expect(pickDeepest([], 'm')).toBeNull()
   })
   it('flags unindexed tokens dark at $0 and weights the rest', () => {
     const meta = new Map<string, CgToken>([
-      ['A', { id: 'solana_A', type: 'token', attributes: { address: 'A', name: 'Alpha', symbol: 'A', decimals: 6, image_url: null, coingecko_coin_id: null, price_usd: '2', total_reserve_in_usd: null, market_cap_usd: null, fdv_usd: null } }],
+      [
+        'A',
+        {
+          id: 'solana_A',
+          type: 'token',
+          attributes: {
+            address: 'A',
+            name: 'Alpha',
+            symbol: 'A',
+            decimals: 6,
+            image_url: null,
+            coingecko_coin_id: null,
+            price_usd: '2',
+            total_reserve_in_usd: null,
+            market_cap_usd: null,
+            fdv_usd: null,
+          },
+        },
+      ],
     ])
     const raw = [
       { mint: 'A', program: 'spl' as const, raw: '3000000', decimals: 6, uiAmount: 3, accounts: 1 },
       { mint: 'D', program: 'spl' as const, raw: '1', decimals: 6, uiAmount: 1e6, accounts: 1 },
     ]
-    const deep = { address: 'p', name: 'A / USDC', dex: null, reserveUsd: 1_000_000, volume24hUsd: 0, baseIsToken: true, url: '' }
+    const deep = {
+      address: 'p',
+      name: 'A / USDC',
+      dex: null,
+      reserveUsd: 1_000_000,
+      volume24hUsd: 0,
+      baseIsToken: true,
+      url: '',
+    }
     const rows = buildHoldings(raw, meta, new Map([['A', 2.5]]), new Map([['A', deep]]))
-    expect(rows[0]).toMatchObject({ mint: 'A', priceUsd: 2.5, quotedUsd: 7.5, weight: 1, dark: false, illiquid: false, dust: false })
+    expect(rows[0]).toMatchObject({
+      mint: 'A',
+      priceUsd: 2.5,
+      quotedUsd: 7.5,
+      weight: 1,
+      dark: false,
+      illiquid: false,
+      dust: false,
+    })
     expect(rows[0].exitUsd).toBeCloseTo(7.5, 3)
     expect(rows[1]).toMatchObject({ mint: 'D', priceUsd: 0, dark: true, dust: true, weight: 0 })
     expect(rows[1].warning).toMatch(/Not indexed/)
   })
   it('values a position by CPMM exit against the deepest pool', () => {
     const meta = new Map<string, CgToken>([
-      ['S', { id: 'solana_S', type: 'token', attributes: { address: 'S', name: 'Spam', symbol: 'S', decimals: 6, image_url: null, coingecko_coin_id: null, price_usd: '1', total_reserve_in_usd: null, market_cap_usd: null, fdv_usd: null } }],
+      [
+        'S',
+        {
+          id: 'solana_S',
+          type: 'token',
+          attributes: {
+            address: 'S',
+            name: 'Spam',
+            symbol: 'S',
+            decimals: 6,
+            image_url: null,
+            coingecko_coin_id: null,
+            price_usd: '1',
+            total_reserve_in_usd: null,
+            market_cap_usd: null,
+            fdv_usd: null,
+          },
+        },
+      ],
     ])
     const raw = [{ mint: 'S', program: 'spl' as const, raw: '0', decimals: 6, uiAmount: 1e6, accounts: 1 }]
-    const pool = { address: 'p', name: 'S / SOL', dex: null, reserveUsd: 10_000, volume24hUsd: 0, baseIsToken: true, url: '' }
+    const pool = {
+      address: 'p',
+      name: 'S / SOL',
+      dex: null,
+      reserveUsd: 10_000,
+      volume24hUsd: 0,
+      baseIsToken: true,
+      url: '',
+    }
     const [r] = buildHoldings(raw, meta, new Map([['S', 1]]), new Map([['S', pool]]))
     expect(r).toMatchObject({ quotedUsd: 1e6, illiquid: true, dust: false })
     expect(r.exitUsd).toBeCloseTo((5000 * 1e6) / (5000 + 1e6), 6)

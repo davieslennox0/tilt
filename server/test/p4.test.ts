@@ -59,7 +59,13 @@ function risk(assets: AssetRisk[], rho: number[][]): RiskResult {
     other: { count: 0, exitUsd: 0, weight: 0 },
     assets,
     benchmarks: [],
-    matrix: { ids, rho: R, cov: R.map((row, i) => row.map((p, j) => p * vols[i] * vols[j])), n: [], minConfidentSamples: 30 },
+    matrix: {
+      ids,
+      rho: R,
+      cov: R.map((row, i) => row.map((p, j) => p * vols[i] * vols[j])),
+      n: [],
+      minConfidentSamples: 30,
+    },
     portfolio: { betaToSol: 1.2, betaSamples: 96, vol: null, volAnn: 1, hhi: 0.5, effectiveN: 2 },
     xstocks: [],
     marketClosed: false,
@@ -92,8 +98,16 @@ describe('copilot', () => {
         headline: 'x',
         why: 'y',
         mode: 'instant',
-        sells: [{ asset: 'A1', pct: 40 }, { asset: 'A9', pct: 50 }, { asset: 'A2', pct: 0 }],
-        buys: [{ asset: 'usdc', weight: 3 }, { asset: 'CBBTC', weight: 1 }, { asset: 'SCAMCOIN', weight: 5 }],
+        sells: [
+          { asset: 'A1', pct: 40 },
+          { asset: 'A9', pct: 50 },
+          { asset: 'A2', pct: 0 },
+        ],
+        buys: [
+          { asset: 'usdc', weight: 3 },
+          { asset: 'CBBTC', weight: 1 },
+          { asset: 'SCAMCOIN', weight: 5 },
+        ],
       },
       r,
       allow,
@@ -106,7 +120,19 @@ describe('copilot', () => {
   })
 
   it('sanitize rejects a card that only sells a stable into USDC', () => {
-    expect(sanitize({ headline: 'x', why: 'y', mode: 'instant', sells: [{ asset: 'A3', pct: 50 }], buys: [{ asset: 'USDC', weight: 1 }] }, r, allow)).toBeNull()
+    expect(
+      sanitize(
+        {
+          headline: 'x',
+          why: 'y',
+          mode: 'instant',
+          sells: [{ asset: 'A3', pct: 50 }],
+          buys: [{ asset: 'USDC', weight: 1 }],
+        },
+        r,
+        allow,
+      ),
+    ).toBeNull()
   })
 
   it('selling the volatile asset into USDC lowers projected vol', () => {
@@ -142,8 +168,15 @@ describe('execute', () => {
     ])
     const { legs, skipped } = planLegs(
       {
-        sells: [{ mint: WSOL_MINT, pct: 100 }, { mint: MEME, pct: 50 }, { mint: DOG, pct: 10 }],
-        buys: [{ mint: USDC_MINT, weight: 0.75 }, { mint: CBBTC_MINT, weight: 0.25 }],
+        sells: [
+          { mint: WSOL_MINT, pct: 100 },
+          { mint: MEME, pct: 50 },
+          { mint: DOG, pct: 10 },
+        ],
+        buys: [
+          { mint: USDC_MINT, weight: 0.75 },
+          { mint: CBBTC_MINT, weight: 0.25 },
+        ],
       },
       bal,
     )
@@ -170,7 +203,10 @@ describe('execute', () => {
       cleanupInstruction: null,
       otherInstructions: [],
       addressesByLookupTableAddress: {},
-      blockhashWithMetadata: { blockhash: [...bs58.decode(Keypair.generate().publicKey.toBase58())], lastValidBlockHeight: 1 },
+      blockhashWithMetadata: {
+        blockhash: [...bs58.decode(Keypair.generate().publicKey.toBase58())],
+        lastValidBlockHeight: 1,
+      },
     } as unknown as BuildResponse
     const tx = assemble(b, payer.toBase58(), 200_000)
     const back = VersionedTransaction.deserialize(Buffer.from(toBase64(tx), 'base64'))
@@ -184,7 +220,9 @@ describe('cerebras client', () => {
   const fake = (bodies: unknown[]) => {
     let i = 0
     return (async () =>
-      new Response(JSON.stringify(bodies[Math.min(i++, bodies.length - 1)]), { status: 200 })) as unknown as typeof fetch
+      new Response(JSON.stringify(bodies[Math.min(i++, bodies.length - 1)]), {
+        status: 200,
+      })) as unknown as typeof fetch
   }
   const reply = (content: string, finish = 'stop') => ({ choices: [{ finish_reason: finish, message: { content } }] })
 
@@ -194,7 +232,11 @@ describe('cerebras client', () => {
   })
 
   it('retries invalid JSON / failed validation, then succeeds', async () => {
-    const c = new Cerebras({ apiKey: 'k', model: 'm', fetchImpl: fake([reply('nope'), reply('{"a":"x"}'), reply('{"a":2}')]) })
+    const c = new Cerebras({
+      apiKey: 'k',
+      model: 'm',
+      fetchImpl: fake([reply('nope'), reply('{"a":"x"}'), reply('{"a":2}')]),
+    })
     expect(await c.json({ system: '', user: '', name: 'n', schema: {}, validate: schema })).toEqual({ a: 2 })
     expect(c.stats.invalid).toBe(2)
   })

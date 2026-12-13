@@ -24,8 +24,14 @@ const BuildBody = z.object({
   cardId: z.string().max(64).optional(),
   mode: z.enum(['instant', 'twap']),
   action: z.object({
-    sells: z.array(z.object({ mint: Pubkey, pct: z.number().gt(0).lte(100) })).min(1).max(5),
-    buys: z.array(z.object({ mint: Pubkey, weight: z.number().gt(0).lte(1) })).min(1).max(5),
+    sells: z
+      .array(z.object({ mint: Pubkey, pct: z.number().gt(0).lte(100) }))
+      .min(1)
+      .max(5),
+    buys: z
+      .array(z.object({ mint: Pubkey, weight: z.number().gt(0).lte(1) }))
+      .min(1)
+      .max(5),
   }),
 })
 
@@ -67,7 +73,9 @@ export function executeRoutes(
     if (legs.length === 0) return reply.code(400).send({ error: 'nothing_to_execute', skipped })
 
     const built: BuiltLeg[] = []
-    const errors: { inputMint: string; outputMint: string; error: string }[] = [...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason }))]
+    const errors: { inputMint: string; outputMint: string; error: string }[] = [
+      ...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason })),
+    ]
     let minContextSlot = 0
     for (const leg of legs) {
       const fail = (error: string) => errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
@@ -90,10 +98,13 @@ export function executeRoutes(
           continue
         }
         // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
-        const sim = await deps.rpc.call<{ context: { slot: number }; value: { err: unknown; unitsConsumed?: number; logs?: string[] } }>(
-          'simulateTransaction',
-          [toBase64(assemble(b, owner, MAX_CU)), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' }],
-        )
+        const sim = await deps.rpc.call<{
+          context: { slot: number }
+          value: { err: unknown; unitsConsumed?: number; logs?: string[] }
+        }>('simulateTransaction', [
+          toBase64(assemble(b, owner, MAX_CU)),
+          { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
+        ])
         if (sim.value.err) {
           fail(`simulation_failed: ${JSON.stringify(sim.value.err).slice(0, 120)}`)
           continue
@@ -119,8 +130,21 @@ export function executeRoutes(
     }
     if (built.length === 0) return reply.code(422).send({ error: 'no_leg_built', errors })
     const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
-    deps.activity.add({ owner, kind: 'built', cardId: cardId ?? null, detail: { legs: built.length, errors: errors.length } })
-    return { owner, cardId: cardId ?? null, legs: built, errors, expiresAt, minContextSlot, blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY }
+    deps.activity.add({
+      owner,
+      kind: 'built',
+      cardId: cardId ?? null,
+      detail: { legs: built.length, errors: errors.length },
+    })
+    return {
+      owner,
+      cardId: cardId ?? null,
+      legs: built,
+      errors,
+      expiresAt,
+      minContextSlot,
+      blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY,
+    }
   })
 
   /** The app reports what the wallet sent; the server checks status on-chain. */
@@ -134,13 +158,21 @@ export function executeRoutes(
     const p = Report.safeParse(req.body)
     if (!p.success) return reply.code(400).send({ error: 'invalid_body' })
     const st = await deps.rpc
-      .call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>('getSignatureStatuses', [p.data.signatures, { searchTransactionHistory: true }])
+      .call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>('getSignatureStatuses', [
+        p.data.signatures,
+        { searchTransactionHistory: true },
+      ])
       .catch(() => null)
     const statuses = p.data.signatures.map((sig, i) => {
       const s = st?.value[i]
       return { sig, status: !s ? 'pending' : s.err ? 'failed' : (s.confirmationStatus ?? 'processed') }
     })
-    deps.activity.add({ owner: p.data.owner, kind: 'executed', cardId: p.data.cardId ?? null, detail: { headline: p.data.headline, statuses } })
+    deps.activity.add({
+      owner: p.data.owner,
+      kind: 'executed',
+      cardId: p.data.cardId ?? null,
+      detail: { headline: p.data.headline, statuses },
+    })
     return { statuses }
   })
 

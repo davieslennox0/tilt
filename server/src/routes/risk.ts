@@ -81,7 +81,13 @@ export type RiskResult = {
   assets: AssetRisk[]
   benchmarks: { id: string; mint: string; vol: number | null; volAnn: number | null; observed: number }[]
   /** ρ and covariance over assets (by mint) + benchmarks (by id SOL/BTC); n = aligned return pairs per cell */
-  matrix: { ids: string[]; rho: (number | null)[][]; cov: (number | null)[][]; n: number[][]; minConfidentSamples: number }
+  matrix: {
+    ids: string[]
+    rho: (number | null)[][]
+    cov: (number | null)[][]
+    n: number[][]
+    minConfidentSamples: number
+  }
   portfolio: {
     betaToSol: number | null
     betaSamples: number
@@ -132,7 +138,9 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     } catch (e) {
       if (e instanceof CoinGeckoError) {
         req.log.error({ endpoint: e.endpoint, status: e.status, gated: e.gated }, e.message)
-        return reply.code(502).send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
+        return reply
+          .code(502)
+          .send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
       }
       req.log.error(e)
       return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message })
@@ -162,7 +170,11 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
       ...nodes.map(async (h) =>
         series.set(
           h.mint,
-          align(STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf), grid, step),
+          align(
+            STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf),
+            grid,
+            step,
+          ),
         ),
       ),
       ...BENCHMARKS.map(async (b, i) => {
@@ -186,17 +198,28 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     const registry = await loadRegistry(cg, deps.cache)
     const xs = scan.holdings.filter((h) => registry.xstocks[h.mint])
     const marketClosed = !usMarketOpen()
-    const cgPx = await simplePrices(cg, xs.map((h) => registry.xstocks[h.mint].id))
+    const cgPx = await simplePrices(
+      cg,
+      xs.map((h) => registry.xstocks[h.mint].id),
+    )
     const xstocks = xs.map((h) =>
       computeDrift(
-        { mint: h.mint, symbol: h.symbol, coinId: registry.xstocks[h.mint].id, dexPriceUsd: h.pool?.priceUsd ?? h.priceUsd },
+        {
+          mint: h.mint,
+          symbol: h.symbol,
+          coinId: registry.xstocks[h.mint].id,
+          dexPriceUsd: h.pool?.priceUsd ?? h.priceUsd,
+        },
         cgPx[registry.xstocks[h.mint].id],
         marketClosed,
       ),
     )
 
     const safeMaxRank = new Set(
-      [...scan.holdings].sort((a, b) => b.quotedUsd - a.quotedUsd).slice(0, SAFE_MAX_TOP_N).map((h) => h.mint),
+      [...scan.holdings]
+        .sort((a, b) => b.quotedUsd - a.quotedUsd)
+        .slice(0, SAFE_MAX_TOP_N)
+        .map((h) => h.mint),
     )
 
     const assets: AssetRisk[] = nodes.map((h) => {
@@ -205,7 +228,10 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
       const vol = stdev(rets)
       const reserve = h.pool!.reserveUsd
       const rc = Object.fromEntries(
-        Object.entries(RESERVE_WINDOWS).map(([k, w]) => [k, deps.reserves?.change(h.pool!.address, reserve, w) ?? null]),
+        Object.entries(RESERVE_WINDOWS).map(([k, w]) => [
+          k,
+          deps.reserves?.change(h.pool!.address, reserve, w) ?? null,
+        ]),
       ) as AssetRisk['liquidity']['reserveChange']
       const impact = h.exitImpact ?? cpmmImpact(h.quotedUsd, reserve)
       const health = liquidityHealth({
@@ -227,7 +253,8 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
         volAnn: vol == null ? null : vol * annual,
         momentum: volumeMomentum(s.volume),
         observed: s.observed,
-        lowConfidence: !STABLE_MINTS.has(h.mint) && (rets.length < MIN_CONFIDENT_SAMPLES || s.observed < MIN_CONFIDENT_SAMPLES),
+        lowConfidence:
+          !STABLE_MINTS.has(h.mint) && (rets.length < MIN_CONFIDENT_SAMPLES || s.observed < MIN_CONFIDENT_SAMPLES),
         ...(tf === '5m' ? { pulse: { priceChange5m: priceChange(s.closes, 5), reserveChange5m: rc['5m'] } } : {}),
         liquidity: {
           score: health.score,
@@ -239,7 +266,12 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
           safeMax:
             sm && sm !== 'pending'
               ? sm
-              : { usd: cpmmMax, units: h.priceUsd > 0 ? cpmmMax / h.priceUsd : 0, source: sm === 'pending' ? 'pending' : 'cpmm', quotes: 0 },
+              : {
+                  usd: cpmmMax,
+                  units: h.priceUsd > 0 ? cpmmMax / h.priceUsd : 0,
+                  source: sm === 'pending' ? 'pending' : 'cpmm',
+                  quotes: 0,
+                },
         },
         pool: h.pool,
         rawAmount: h.rawAmount,

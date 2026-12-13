@@ -118,7 +118,14 @@ describe('correlation engine (synthetic)', () => {
   })
 
   it('portfolio returns weight-average the assets; 50/50 SOL+INV is flat', () => {
-    const rp = portfolioReturns(new Map([['SOL', 1], ['INV', 1]]), series, grid.length)
+    const rp = portfolioReturns(
+      new Map([
+        ['SOL', 1],
+        ['INV', 1],
+      ]),
+      series,
+      grid.length,
+    )
     for (const x of present(rp)) expect(Math.abs(x)).toBeLessThan(1e-12)
   })
 
@@ -162,7 +169,13 @@ describe('correlation engine (fixture OHLCV, 24h view = 96×15m)', () => {
     expect(vUsdcRaw).toBeGreaterThan(0) // the data quirk this guards against
     const pinned = align(flatBars(grid), grid, step)
     expect(stdev(present(pinned.returns))).toBe(0)
-    const m2 = correlationMatrix(['SOL', 'USDC'], new Map([['SOL', series.get('SOL')!], ['USDC', pinned]]))
+    const m2 = correlationMatrix(
+      ['SOL', 'USDC'],
+      new Map([
+        ['SOL', series.get('SOL')!],
+        ['USDC', pinned],
+      ]),
+    )
     expect(m2.rho[0][1]).toBeNull()
   })
 })
@@ -190,13 +203,31 @@ describe('liquidity health and safe max order', () => {
     expect(logScore(Math.sqrt(0.005 * 0.2), 0.005, 0.2)).toBeCloseTo(50, 6)
   })
   it('deep pool + small position scores high; thin pool + cliff scores low', () => {
-    const good = liquidityHealth({ quotedUsd: 100, reserveUsd: 10_000_000, volume24hUsd: 20_000_000, impact: 0.0005, reserveChange1h: 0 })
-    const bad = liquidityHealth({ quotedUsd: 5_000, reserveUsd: 20_000, volume24hUsd: 50, impact: 0.15, reserveChange1h: -0.35 })
+    const good = liquidityHealth({
+      quotedUsd: 100,
+      reserveUsd: 10_000_000,
+      volume24hUsd: 20_000_000,
+      impact: 0.0005,
+      reserveChange1h: 0,
+    })
+    const bad = liquidityHealth({
+      quotedUsd: 5_000,
+      reserveUsd: 20_000,
+      volume24hUsd: 50,
+      impact: 0.15,
+      reserveChange1h: -0.35,
+    })
     expect(good.score).toBeGreaterThan(90)
     expect(bad.score).toBeLessThan(15)
   })
   it('missing components are renormalised away', () => {
-    const h = liquidityHealth({ quotedUsd: 100, reserveUsd: 10_000_000, volume24hUsd: 20_000_000, impact: null, reserveChange1h: null })
+    const h = liquidityHealth({
+      quotedUsd: 100,
+      reserveUsd: 10_000_000,
+      volume24hUsd: 20_000_000,
+      impact: null,
+      reserveChange1h: null,
+    })
     expect(h.components.impact).toBeNull()
     expect(h.score).toBeGreaterThan(90)
   })
@@ -237,12 +268,17 @@ describe('xStock drift and market hours', () => {
     expect(usMarketOpen(new Date('2026-12-12T16:00:00Z'))).toBe(false) // Saturday
   })
   it('flags drift beyond 0.5% either way', () => {
-    const d = (dex: number) => computeDrift({ mint: 'm', symbol: 'NVDAx', coinId: 'nvidia-xstock', dexPriceUsd: dex }, { usd: 100 }, false)
+    const d = (dex: number) =>
+      computeDrift({ mint: 'm', symbol: 'NVDAx', coinId: 'nvidia-xstock', dexPriceUsd: dex }, { usd: 100 }, false)
     expect(d(100.4).flagged).toBe(false)
     expect(d(100.6).flagged).toBe(true)
     expect(d(99.3).flagged).toBe(true)
     expect(d(100.6).drift).toBeCloseTo(0.006, 10)
-    expect(computeDrift({ mint: 'm', symbol: 'X', coinId: 'x', dexPriceUsd: 1 }, undefined, true)).toMatchObject({ drift: null, flagged: false, marketClosed: true })
+    expect(computeDrift({ mint: 'm', symbol: 'X', coinId: 'x', dexPriceUsd: 1 }, undefined, true)).toMatchObject({
+      drift: null,
+      flagged: false,
+      marketClosed: true,
+    })
   })
 })
 

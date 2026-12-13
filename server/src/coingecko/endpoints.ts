@@ -27,7 +27,8 @@ export const ENDPOINTS = {
   },
   tokenPools: {
     path: '/onchain/networks/solana/tokens/{address}/pools',
-    purpose: 'Wallet scan: list a token’s pools so we can pick the deepest one by reserve_in_usd (used by liquidity health, OHLCV and xStock drift).',
+    purpose:
+      'Wallet scan: list a token’s pools so we can pick the deepest one by reserve_in_usd (used by liquidity health, OHLCV and xStock drift).',
     ttlMs: 60_000,
     phase: 'P1',
   },
@@ -39,7 +40,8 @@ export const ENDPOINTS = {
   },
   ohlcvMinute: {
     path: '/onchain/networks/solana/pools/{pool}/ohlcv/minute?aggregate={1|15}&limit={60|96}&currency=usd&token={mint}',
-    purpose: 'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
+    purpose:
+      'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
     ttlMs: 60_000,
     phase: 'P2',
   },
@@ -57,7 +59,8 @@ export const ENDPOINTS = {
   },
   coinsList: {
     path: '/coins/list?include_platform=true',
-    purpose: 'Registry: maps Solana mints to coin ids to identify xStocks (and later the copilot buy allowlist: USDC, cbBTC, xStocks). Only the derived mint map is cached.',
+    purpose:
+      'Registry: maps Solana mints to coin ids to identify xStocks (and later the copilot buy allowlist: USDC, cbBTC, xStocks). Only the derived mint map is cached.',
     ttlMs: 24 * 60 * 60_000,
     phase: 'P2',
   },

@@ -60,7 +60,8 @@ export type PoolSummary = {
 }
 
 const num = (s: string | null | undefined) => (s == null ? 0 : Number(s) || 0)
-const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
+const chunk = <T>(xs: T[], n: number) =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
 
 // --- Calls --------------------------------------------------------------------
 
@@ -95,7 +96,10 @@ export async function tokenPrices(cg: CoinGecko, mints: string[]): Promise<Map<s
   await Promise.all(
     chunk(mints, MULTI_BATCH).map(async (batch) => {
       try {
-        const r = await cg.get<PriceResp>('tokenPrice', `/onchain/simple/networks/solana/token_price/${batch.join(',')}`)
+        const r = await cg.get<PriceResp>(
+          'tokenPrice',
+          `/onchain/simple/networks/solana/token_price/${batch.join(',')}`,
+        )
         const prices = r.data?.attributes?.token_prices ?? {}
         const lower = new Map(Object.entries(prices).map(([k, v]) => [k.toLowerCase(), v]))
         for (const m of batch) {
@@ -132,7 +136,8 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
   const based = pools.filter(isBase)
   const candidates = based.length ? based : pools
   let best: CgPool | null = null
-  for (const p of candidates) if (!best || num(p.attributes.reserve_in_usd) > num(best.attributes.reserve_in_usd)) best = p
+  for (const p of candidates)
+    if (!best || num(p.attributes.reserve_in_usd) > num(best.attributes.reserve_in_usd)) best = p
   if (!best) return null
   const a = best.attributes
   return {
@@ -143,7 +148,9 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
     volume24hUsd: num(a.volume_usd?.h24),
     baseIsToken: isBase(best),
     priceUsd: isBase(best)
-      ? a.base_token_price_usd != null ? num(a.base_token_price_usd) : null
+      ? a.base_token_price_usd != null
+        ? num(a.base_token_price_usd)
+        : null
       : best.relationships?.quote_token?.data.id === `solana_${mint}` && a.quote_token_price_usd != null
         ? num(a.quote_token_price_usd)
         : null,
@@ -153,6 +160,8 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
 
 /** Deepest of the top_pools CoinGecko already included in a tokens/multi response (no extra calls). */
 export function deepestIncluded(token: CgToken, included: Map<string, CgPool>): PoolSummary | null {
-  const pools = (token.relationships?.top_pools?.data ?? []).map((r) => included.get(r.id)).filter((p): p is CgPool => !!p)
+  const pools = (token.relationships?.top_pools?.data ?? [])
+    .map((r) => included.get(r.id))
+    .filter((p): p is CgPool => !!p)
   return pickDeepest(pools, token.attributes.address)
 }

@@ -1,57 +1,55 @@
-import Fastify from "fastify";
-import cors from "@fastify/cors";
-import { loadEnv } from "./env.js";
-import { TieredCache } from "./lib/cache.js";
-import { CoinGecko } from "./coingecko/client.js";
-import { SolanaRpc } from "./solana/rpc.js";
-import { walletRoutes } from "./routes/wallet.js";
-import { riskRoutes } from "./routes/risk.js";
-import { Jupiter } from "./jupiter/client.js";
-import { ReserveHistory } from "./store/reserves.js";
-import Database from "better-sqlite3";
-import { Cerebras } from "./llm/cerebras.js";
-import { copilotRoutes } from "./routes/copilot.js";
-import { executeRoutes } from "./routes/execute.js";
-import { ActivityLog } from "./store/activity.js";
+import Fastify from 'fastify'
+import cors from '@fastify/cors'
+import { loadEnv } from './env.js'
+import { TieredCache } from './lib/cache.js'
+import { CoinGecko } from './coingecko/client.js'
+import { SolanaRpc } from './solana/rpc.js'
+import { walletRoutes } from './routes/wallet.js'
+import { riskRoutes } from './routes/risk.js'
+import { Jupiter } from './jupiter/client.js'
+import { ReserveHistory } from './store/reserves.js'
+import Database from 'better-sqlite3'
+import { Cerebras } from './llm/cerebras.js'
+import { copilotRoutes } from './routes/copilot.js'
+import { executeRoutes } from './routes/execute.js'
+import { ActivityLog } from './store/activity.js'
 
-const env = loadEnv();
-const app = Fastify({ logger: { level: "info" }, trustProxy: true });
+const env = loadEnv()
+const app = Fastify({ logger: { level: 'info' }, trustProxy: true })
 const cache = new TieredCache(env.DB_PATH, {
   memMaxBytes: env.CACHE_MEM_MB * 1024 * 1024,
   dbMaxBytes: env.CACHE_DB_MAX_MB * 1024 * 1024,
-});
+})
 const cg = new CoinGecko({
   key: env.CG_KEY,
   base: env.CG_BASE,
   rpm: env.CG_RPM,
   cache,
-});
-const rpc = new SolanaRpc(env.RPC_URL);
-const jup = new Jupiter({ base: env.JUP_BASE, apiKey: env.JUP_API_KEY || undefined, rpm: env.JUP_RPM, cache });
-const stateDb = new Database(env.DB_PATH);
-stateDb.pragma("journal_mode = WAL");
-const reserves = new ReserveHistory(stateDb);
-const activity = new ActivityLog(stateDb);
-const llm = env.CEREBRAS_API_KEY
-  ? new Cerebras({ apiKey: env.CEREBRAS_API_KEY, model: env.CEREBRAS_MODEL })
-  : undefined;
+})
+const rpc = new SolanaRpc(env.RPC_URL)
+const jup = new Jupiter({ base: env.JUP_BASE, apiKey: env.JUP_API_KEY || undefined, rpm: env.JUP_RPM, cache })
+const stateDb = new Database(env.DB_PATH)
+stateDb.pragma('journal_mode = WAL')
+const reserves = new ReserveHistory(stateDb)
+const activity = new ActivityLog(stateDb)
+const llm = env.CEREBRAS_API_KEY ? new Cerebras({ apiKey: env.CEREBRAS_API_KEY, model: env.CEREBRAS_MODEL }) : undefined
 
 await app.register(cors, {
-  origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(",") : false,
-});
+  origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(',') : false,
+})
 
 type KeyInfo = {
-  plan: string;
-  rate_limit_request_per_minute: number;
-  current_remaining_monthly_calls: number;
-};
-let plan: KeyInfo | null = null;
+  plan: string
+  rate_limit_request_per_minute: number
+  current_remaining_monthly_calls: number
+}
+let plan: KeyInfo | null = null
 
-app.get("/health", async () => {
-  const ping = await cg.get<{ gecko_says: string }>("ping", "/ping").then(
+app.get('/health', async () => {
+  const ping = await cg.get<{ gecko_says: string }>('ping', '/ping').then(
     () => true,
     () => false,
-  );
+  )
   return {
     ok: ping,
     cg: {
@@ -65,36 +63,31 @@ app.get("/health", async () => {
     },
     cache: { hits: cache.hits, misses: cache.misses },
     jupiter: { ...jup.stats, queued: jup.bucket.pending, keyed: !!env.JUP_API_KEY },
-    llm: llm ? { provider: "cerebras", model: llm.model, ...llm.stats } : null,
-  };
-});
+    llm: llm ? { provider: 'cerebras', model: llm.model, ...llm.stats } : null,
+  }
+})
 
-walletRoutes(app, { rpc, cg, jup, reserves });
-const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache });
-copilotRoutes(app, { cache, cg, jup, llm, computeRisk });
-executeRoutes(app, { rpc, jup, cg, cache, activity });
+walletRoutes(app, { rpc, cg, jup, reserves })
+const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
+copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
+executeRoutes(app, { rpc, jup, cg, cache, activity })
 
 try {
-  plan = await cg.get<KeyInfo>("key", "/key");
-  app.log.info(
-    { plan: plan.plan, rpm: plan.rate_limit_request_per_minute },
-    "CoinGecko key OK",
-  );
+  plan = await cg.get<KeyInfo>('key', '/key')
+  app.log.info({ plan: plan.plan, rpm: plan.rate_limit_request_per_minute }, 'CoinGecko key OK')
   if (plan.rate_limit_request_per_minute < env.CG_RPM)
-    app.log.warn(
-      `CG_RPM=${env.CG_RPM} exceeds plan limit ${plan.rate_limit_request_per_minute}`,
-    );
+    app.log.warn(`CG_RPM=${env.CG_RPM} exceeds plan limit ${plan.rate_limit_request_per_minute}`)
 } catch (e) {
-  app.log.error(e, "CoinGecko /key check failed");
+  app.log.error(e, 'CoinGecko /key check failed')
 }
 
 const close = async () => {
-  await app.close();
-  cache.close();
-  stateDb.close();
-  process.exit(0);
-};
-process.on("SIGINT", close);
-process.on("SIGTERM", close);
+  await app.close()
+  cache.close()
+  stateDb.close()
+  process.exit(0)
+}
+process.on('SIGINT', close)
+process.on('SIGTERM', close)
 
-await app.listen({ port: env.PORT, host: env.HOST });
+await app.listen({ port: env.PORT, host: env.HOST })

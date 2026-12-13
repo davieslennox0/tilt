@@ -44,8 +44,14 @@ export function ActivityScreen({ owner, onBack }: { owner: string; onBack: () =>
         <FlatList
           data={q.data ?? []}
           keyExtractor={(i) => String(i.id)}
-          refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={theme.muted} />}
-          ListEmptyComponent={<Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>Nothing yet. Swipe a hedge card to start.</Text>}
+          refreshControl={
+            <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={theme.muted} />
+          }
+          ListEmptyComponent={
+            <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>
+              Nothing yet. Swipe a hedge card to start.
+            </Text>
+          }
           contentContainerStyle={{ padding: 16, gap: 10 }}
           renderItem={({ item }) => (
             <View style={s.row}>
@@ -76,7 +82,15 @@ const s = StyleSheet.create({
   title: { color: theme.text, fontSize: 22, fontWeight: '800' },
   ghost: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
   ghostText: { color: theme.text },
-  row: { backgroundColor: theme.card, borderRadius: 12, borderWidth: 1, borderColor: theme.line, padding: 12, flexDirection: 'row', gap: 8 },
+  row: {
+    backgroundColor: theme.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.line,
+    padding: 12,
+    flexDirection: 'row',
+    gap: 8,
+  },
   kind: { color: theme.text, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
   sig: { color: theme.accent, fontSize: 12 },

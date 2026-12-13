@@ -26,7 +26,10 @@ export const Card = z.object({
 export type Card = z.infer<typeof Card> & {
   source: 'llm' | 'rules'
   /** display helpers (not part of the action) */
-  legs: { sells: { mint: string; symbol: string; pct: number; usd: number }[]; buys: { mint: string; symbol: string; weight: number }[] }
+  legs: {
+    sells: { mint: string; symbol: string; pct: number; usd: number }[]
+    buys: { mint: string; symbol: string; weight: number }[]
+  }
   projectedVolAnn: { before: number | null; after: number | null }
 }
 
@@ -42,7 +45,8 @@ export function buildAllowlist(registry: Registry, held: { mint: string }[]): Al
   out.set('USDC', { mint: USDC_MINT, symbol: 'USDC', kind: 'usd' })
   out.set('CBBTC', { mint: CBBTC_MINT, symbol: 'cbBTC', kind: 'btc' })
   for (const [mint, id] of Object.entries(registry.byMint)) {
-    if (GOLD_COIN_IDS.includes(id) && !out.has('GOLD')) out.set('GOLD', { mint, symbol: id === 'pax-gold' ? 'PAXG' : 'XAUt', kind: 'gold' })
+    if (GOLD_COIN_IDS.includes(id) && !out.has('GOLD'))
+      out.set('GOLD', { mint, symbol: id === 'pax-gold' ? 'PAXG' : 'XAUt', kind: 'gold' })
   }
   const heldMints = new Set(held.map((h) => h.mint))
   for (const [mint, x] of Object.entries(registry.xstocks)) {
@@ -62,7 +66,7 @@ export function summarize(r: RiskResult) {
   const rho = (a: string, b: string) => {
     const i = r.matrix.ids.indexOf(a)
     const j = r.matrix.ids.indexOf(b)
-    return i < 0 || j < 0 ? null : r.matrix.rho[i]?.[j] ?? null
+    return i < 0 || j < 0 ? null : (r.matrix.rho[i]?.[j] ?? null)
   }
   const pairs: { a: string; b: string; rho: number }[] = []
   for (let i = 0; i < r.assets.length; i++)
@@ -91,7 +95,8 @@ export function summarize(r: RiskResult) {
       liquidity_health: a.liquidity.score,
       full_exit_impact_pct: pct(a.liquidity.impact),
       reserve_change_1h_pct: pct(a.liquidity.reserveChange['1h']),
-      safe_sell_pct_of_position: a.exitUsd > 0 ? Math.min(100, Math.round((a.liquidity.safeMax.usd / a.exitUsd) * 100)) : null,
+      safe_sell_pct_of_position:
+        a.exitUsd > 0 ? Math.min(100, Math.round((a.liquidity.safeMax.usd / a.exitUsd) * 100)) : null,
       low_confidence: a.lowConfidence,
       xstock_drift_pct: drift.has(a.mint) ? pct(drift.get(a.mint)!.drift, 2) : undefined,
     })),
@@ -186,7 +191,17 @@ export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowli
 export type QuoteFn = (mint: string, raw: bigint) => Promise<{ impact: number; outUsd: number } | null>
 
 /** Turn model output (ids) into a validated action (mints). Returns null if nothing executable is left. */
-export function sanitize(p: Proposal, r: RiskResult, allow: Allowlist): { headline: string; why: string; mode: 'instant' | 'twap'; sells: { i: number; pct: number }[]; buys: { key: string; weight: number }[] } | null {
+export function sanitize(
+  p: Proposal,
+  r: RiskResult,
+  allow: Allowlist,
+): {
+  headline: string
+  why: string
+  mode: 'instant' | 'twap'
+  sells: { i: number; pct: number }[]
+  buys: { key: string; weight: number }[]
+} | null {
   const sells = new Map<number, number>()
   for (const s of p.sells) {
     const m = /^A(\d+)$/.exec(s.asset.trim())
@@ -221,7 +236,11 @@ export function sanitize(p: Proposal, r: RiskResult, allow: Allowlist): { headli
 const ASSUMED_VOL_ANN: Record<string, number> = { usd: 0, gold: 0.15, xstock: 0.2, btc: 0.5 }
 
 /** Annualised portfolio vol over assets before/after moving weight as described. */
-export function projectVol(r: RiskResult, sells: { i: number; pct: number }[], buys: { mint: string; kind: string; weight: number }[]) {
+export function projectVol(
+  r: RiskResult,
+  sells: { i: number; pct: number }[],
+  buys: { mint: string; kind: string; weight: number }[],
+) {
   const n = r.assets.length
   const tot = r.assets.reduce((s, a) => s + a.weight, 0) || 1
   const w0 = r.assets.map((a) => a.weight / tot)
@@ -342,7 +361,12 @@ export function ruleProposals(r: RiskResult, allow: Allowlist): Proposal[] {
       headline: `Trim ${top.a.symbol} by ${pct}%`,
       why: `${top.a.symbol} is ${Math.round(top.w * 100)}% of the portfolio. Bringing it to 25% cuts single-asset risk.`,
       sells: [{ asset: id(top.i), pct }],
-      buys: intoBtc ? [{ asset: 'USDC', weight: 0.6 }, { asset: 'CBBTC', weight: 0.4 }] : [{ asset: 'USDC', weight: 1 }],
+      buys: intoBtc
+        ? [
+            { asset: 'USDC', weight: 0.6 },
+            { asset: 'CBBTC', weight: 0.4 },
+          ]
+        : [{ asset: 'USDC', weight: 1 }],
       mode: 'instant',
     })
   }
@@ -371,13 +395,19 @@ export function ruleProposals(r: RiskResult, allow: Allowlist): Proposal[] {
       if (rho != null && rho > 0.8 && x.w + y.w > 0.2 && (!best || rho > best.rho)) best = { i: x.i, j: y.i, rho }
     }
   if (best && out.length < 3) {
-    const [hi, lo] = (r.assets[best.i].volAnn ?? 0) >= (r.assets[best.j].volAnn ?? 0) ? [best.i, best.j] : [best.j, best.i]
+    const [hi, lo] =
+      (r.assets[best.i].volAnn ?? 0) >= (r.assets[best.j].volAnn ?? 0) ? [best.i, best.j] : [best.j, best.i]
     if (hi !== top?.i && hi !== thin?.i) {
       out.push({
         headline: `Cut ${r.assets[hi].symbol} overlap with ${r.assets[lo].symbol}`,
         why: `They move together (ρ ${best.rho.toFixed(2)}), so holding both adds risk without diversification.`,
         sells: [{ asset: id(hi), pct: 30 }],
-        buys: hedge ? [{ asset: 'USDC', weight: 0.5 }, { asset: hedge, weight: 0.5 }] : [{ asset: 'USDC', weight: 1 }],
+        buys: hedge
+          ? [
+              { asset: 'USDC', weight: 0.5 },
+              { asset: hedge, weight: 0.5 },
+            ]
+          : [{ asset: 'USDC', weight: 1 }],
         mode: 'instant',
       })
     }

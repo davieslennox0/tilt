@@ -1,6 +1,13 @@
 import type Database from 'better-sqlite3'
 
-export type ActivityItem = { id: number; owner: string; kind: string; cardId: string | null; detail: unknown; at: number }
+export type ActivityItem = {
+  id: number
+  owner: string
+  kind: string
+  cardId: string | null
+  detail: unknown
+  at: number
+}
 
 /** Per-wallet activity feed (built / executed / twap events). Bounded: 500 rows per owner, 90 days. */
 export class ActivityLog {
@@ -24,7 +31,11 @@ export class ActivityLog {
 
   list(owner: string, limit = 100): ActivityItem[] {
     return (
-      this.db.prepare('SELECT id, owner, kind, card_id, detail, at FROM activity WHERE owner = ? ORDER BY at DESC, id DESC LIMIT ?').all(owner, limit) as {
+      this.db
+        .prepare(
+          'SELECT id, owner, kind, card_id, detail, at FROM activity WHERE owner = ? ORDER BY at DESC, id DESC LIMIT ?',
+        )
+        .all(owner, limit) as {
         id: number
         owner: string
         kind: string
@@ -32,6 +43,13 @@ export class ActivityLog {
         detail: string
         at: number
       }[]
-    ).map((r) => ({ id: r.id, owner: r.owner, kind: r.kind, cardId: r.card_id, detail: JSON.parse(r.detail), at: r.at }))
+    ).map((r) => ({
+      id: r.id,
+      owner: r.owner,
+      kind: r.kind,
+      cardId: r.card_id,
+      detail: JSON.parse(r.detail),
+      at: r.at,
+    }))
   }
 }

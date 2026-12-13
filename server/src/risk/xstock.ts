@@ -88,7 +88,10 @@ export async function simplePrices(cg: CoinGecko, ids: string[]): Promise<Simple
     const batch = sorted.slice(i, i + 100)
     Object.assign(
       out,
-      await cg.get<SimplePriceResp>('simplePrice', `/simple/price?ids=${batch.join(',')}&vs_currencies=usd&include_last_updated_at=true`),
+      await cg.get<SimplePriceResp>(
+        'simplePrice',
+        `/simple/price?ids=${batch.join(',')}&vs_currencies=usd&include_last_updated_at=true`,
+      ),
     )
   }
   return out

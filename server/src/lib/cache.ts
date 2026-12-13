@@ -92,11 +92,14 @@ export class TieredCache {
   prune(): number {
     if (!this.db) return 0
     this.db.prepare('DELETE FROM cache WHERE exp < ?').run(Date.now())
-    const bytes = () => (this.db!.prepare('SELECT COALESCE(SUM(LENGTH(v) + LENGTH(k)), 0) AS b FROM cache').get() as { b: number }).b
+    const bytes = () =>
+      (this.db!.prepare('SELECT COALESCE(SUM(LENGTH(v) + LENGTH(k)), 0) AS b FROM cache').get() as { b: number }).b
     let b = bytes()
     while (b > this.maxDbBytes) {
       const n = (this.db.prepare('SELECT COUNT(*) AS n FROM cache').get() as { n: number }).n
-      this.db.prepare('DELETE FROM cache WHERE k IN (SELECT k FROM cache ORDER BY exp ASC LIMIT ?)').run(Math.max(1, Math.ceil(n / 5)))
+      this.db
+        .prepare('DELETE FROM cache WHERE k IN (SELECT k FROM cache ORDER BY exp ASC LIMIT ?)')
+        .run(Math.max(1, Math.ceil(n / 5)))
       b = bytes()
     }
     this.db.pragma('incremental_vacuum')

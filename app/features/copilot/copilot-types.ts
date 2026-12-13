@@ -17,7 +17,14 @@ export type Card = {
   projectedVolAnn: { before: number | null; after: number | null }
 }
 
-export type CardsResult = { tf: string; source: 'llm' | 'rules'; model: string | null; note?: string; computedAt: string; cards: Card[] }
+export type CardsResult = {
+  tf: string
+  source: 'llm' | 'rules'
+  model: string | null
+  note?: string
+  computedAt: string
+  cards: Card[]
+}
 
 export type BuiltLeg = {
   inputMint: string

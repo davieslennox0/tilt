@@ -25,7 +25,10 @@ export const isPubkey = (s: string) => PUBKEY_RE.test(s)
 
 export class SolanaRpc {
   private id = 0
-  constructor(private readonly url: string, private readonly f: typeof fetch = fetch) {}
+  constructor(
+    private readonly url: string,
+    private readonly f: typeof fetch = fetch,
+  ) {}
 
   async call<T>(method: string, params: unknown[], attempt = 0): Promise<T> {
     let res: Response
@@ -79,7 +82,14 @@ export function mergeHoldings(
 ): RawHolding[] {
   const map = new Map<string, RawHolding>()
   if (lamports > 0) {
-    map.set(WSOL_MINT, { mint: WSOL_MINT, program: 'native', raw: String(lamports), decimals: 9, uiAmount: lamports / 1e9, accounts: 0 })
+    map.set(WSOL_MINT, {
+      mint: WSOL_MINT,
+      program: 'native',
+      raw: String(lamports),
+      decimals: 9,
+      uiAmount: lamports / 1e9,
+      accounts: 0,
+    })
   }
   for (const { a, program } of accounts) {
     const { mint, tokenAmount } = a.account.data.parsed.info

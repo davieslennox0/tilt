@@ -84,7 +84,13 @@ export class Jupiter {
   }
 
   /** Build swap instructions for `taker`. Throws with Jupiter's message on failure. */
-  async build(p: { inputMint: string; outputMint: string; amount: bigint; taker: string; slippageBps: number }): Promise<BuildResponse> {
+  async build(p: {
+    inputMint: string
+    outputMint: string
+    amount: bigint
+    taker: string
+    slippageBps: number
+  }): Promise<BuildResponse> {
     const q = new URLSearchParams({
       inputMint: p.inputMint,
       outputMint: p.outputMint,
@@ -99,13 +105,17 @@ export class Jupiter {
       const headers: Record<string, string> = { accept: 'application/json' }
       if (this.o.apiKey) headers['x-api-key'] = this.o.apiKey
       const base = this.o.base.replace(/\/order$/, '')
-      const res = await (this.o.fetchImpl ?? fetch)(`${base}/build?${q}`, { headers, signal: AbortSignal.timeout(12_000) })
+      const res = await (this.o.fetchImpl ?? fetch)(`${base}/build?${q}`, {
+        headers,
+        signal: AbortSignal.timeout(12_000),
+      })
       if (res.status === 429 && attempt < 3) {
         this.stats.rateLimited++
         await sleep(1500 * 2 ** attempt)
         continue
       }
-      const body = (await res.json().catch(() => null)) as (BuildResponse & { error?: string; errorMessage?: string }) | null
+      const body = (await res.json().catch(() => null)) as
+        (BuildResponse & { error?: string; errorMessage?: string }) | null
       if (!res.ok || !body?.swapInstruction) {
         this.stats.fail++
         throw new Error(`jupiter_build_failed: ${body?.error ?? body?.errorMessage ?? res.status}`)

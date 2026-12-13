@@ -12,7 +12,10 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
   })
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body.error ? `${body.error}${body.errors?.[0] ? `: ${body.errors[0].error}` : ''}` : `HTTP ${res.status}`)
+  if (!res.ok)
+    throw new Error(
+      body.error ? `${body.error}${body.errors?.[0] ? `: ${body.errors[0].error}` : ''}` : `HTTP ${res.status}`,
+    )
   return body as T
 }
 

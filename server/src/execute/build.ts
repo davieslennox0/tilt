@@ -32,7 +32,10 @@ export type Leg = { inputMint: string; outputMint: string; amount: bigint }
  * Split every sell across every buy by weight, sized from the *current* on-chain balance.
  * Direct sell→buy routes keep each leg independent, so all of them can be signed in one batch.
  */
-export function planLegs(action: Action, balances: Map<string, bigint>): { legs: Leg[]; skipped: { mint: string; reason: string }[] } {
+export function planLegs(
+  action: Action,
+  balances: Map<string, bigint>,
+): { legs: Leg[]; skipped: { mint: string; reason: string }[] } {
   const legs: Leg[] = []
   const skipped: { mint: string; reason: string }[] = []
   const tw = action.buys.reduce((s, b) => s + b.weight, 0)

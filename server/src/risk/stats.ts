@@ -138,7 +138,11 @@ export function correlationMatrix(ids: string[], series: Map<string, Aligned>): 
 }
 
 /** Portfolio log-return series (weights renormalised over assets with a return at each step). */
-export function portfolioReturns(weights: Map<string, number>, series: Map<string, Aligned>, len: number): (number | null)[] {
+export function portfolioReturns(
+  weights: Map<string, number>,
+  series: Map<string, Aligned>,
+  len: number,
+): (number | null)[] {
   const out: (number | null)[] = []
   for (let i = 0; i < len; i++) {
     let wsum = 0

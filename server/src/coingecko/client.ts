@@ -78,6 +78,11 @@ export class CoinGecko {
     // A 404 on token-specific onchain endpoints means "not indexed", not an outage.
     const gated = res.status === 401 || res.status === 403 || /plan|upgrade|exclusive|subscribe/i.test(body)
     st.lastError = body.slice(0, 300)
-    throw new CoinGeckoError(`CoinGecko ${res.status} on ${ENDPOINTS[id].path}: ${body.slice(0, 200)}`, res.status, id, gated)
+    throw new CoinGeckoError(
+      `CoinGecko ${res.status} on ${ENDPOINTS[id].path}: ${body.slice(0, 200)}`,
+      res.status,
+      id,
+      gated,
+    )
   }
 }

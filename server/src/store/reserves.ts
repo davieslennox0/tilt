@@ -12,9 +12,13 @@ export class ReserveHistory {
   private lastWrite = new Map<string, number>()
 
   constructor(private readonly db: Database.Database) {
-    db.exec(`CREATE TABLE IF NOT EXISTS pool_reserves (pool TEXT NOT NULL, ts INTEGER NOT NULL, reserve REAL NOT NULL, PRIMARY KEY (pool, ts))`)
+    db.exec(
+      `CREATE TABLE IF NOT EXISTS pool_reserves (pool TEXT NOT NULL, ts INTEGER NOT NULL, reserve REAL NOT NULL, PRIMARY KEY (pool, ts))`,
+    )
     this.insert = db.prepare('INSERT OR REPLACE INTO pool_reserves (pool, ts, reserve) VALUES (?, ?, ?)')
-    this.before = db.prepare('SELECT ts, reserve FROM pool_reserves WHERE pool = ? AND ts <= ? ORDER BY ts DESC LIMIT 1')
+    this.before = db.prepare(
+      'SELECT ts, reserve FROM pool_reserves WHERE pool = ? AND ts <= ? ORDER BY ts DESC LIMIT 1',
+    )
     db.prepare('DELETE FROM pool_reserves WHERE ts < ?').run(Math.floor(Date.now() / 1000) - 35 * 86400)
   }
 

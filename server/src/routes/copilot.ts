@@ -80,7 +80,14 @@ export function copilotRoutes(
       Card.parse(c) // spec schema: throws if the server built something malformed
       if (!cards.some((x) => x.id === c.id)) cards.push(c)
     }
-    return { tf, source, model: source === 'llm' ? deps.llm!.model : null, note, computedAt: new Date().toISOString(), cards }
+    return {
+      tf,
+      source,
+      model: source === 'llm' ? deps.llm!.model : null,
+      note,
+      computedAt: new Date().toISOString(),
+      cards,
+    }
   }
 
   app.get<{ Params: { pubkey: string }; Querystring: { tf?: string } }>('/wallet/:pubkey/cards', async (req, reply) => {

@@ -133,7 +133,12 @@ export function summarize(owner: string, all: Holding[]): ScanResult {
     owner,
     scannedAt: new Date().toISOString(),
     totals: { quotedUsd: sum(core, 'quotedUsd'), exitUsd: sum(core, 'exitUsd') },
-    dust: { count: dust.length, dark: dust.filter((h) => h.dark).length, quotedUsd: sum(dust, 'quotedUsd'), exitUsd: sum(dust, 'exitUsd') },
+    dust: {
+      count: dust.length,
+      dark: dust.filter((h) => h.dark).length,
+      quotedUsd: sum(dust, 'quotedUsd'),
+      exitUsd: sum(dust, 'exitUsd'),
+    },
     counts: { holdings: core.length, illiquid: core.filter((h) => h.illiquid).length },
     holdings: core,
   }
@@ -143,7 +148,10 @@ export async function scanWallet(owner: string, deps: ScanDeps): Promise<ScanRes
   const { rpc, cg } = deps
   const raw = await rpc.holdings(owner)
   const mints = raw.map((h) => h.mint)
-  const [{ tokens: meta, pools: included }, prices] = await Promise.all([tokensMulti(cg, mints), tokenPrices(cg, mints)])
+  const [{ tokens: meta, pools: included }, prices] = await Promise.all([
+    tokensMulti(cg, mints),
+    tokenPrices(cg, mints),
+  ])
 
   // Cheap pass: deepest of the top_pools that tokens/multi already returned.
   const pools = new Map<string, PoolSummary | null>()
@@ -190,7 +198,8 @@ export async function applyJupiterExits(rows: Holding[], jup: Jupiter, budgetMs 
       }
     }),
   )
-  for (const r of rows) if (r.mint === USDC && !r.dark) ((r.exitUsd = r.quotedUsd), (r.exitSource = 'jupiter'), finalize(r))
+  for (const r of rows)
+    if (r.mint === USDC && !r.dark) ((r.exitUsd = r.quotedUsd), (r.exitSource = 'jupiter'), finalize(r))
   reweigh(rows)
 }
 
@@ -205,7 +214,9 @@ export function walletRoutes(app: FastifyInstance, deps: ScanDeps) {
     } catch (e) {
       if (e instanceof CoinGeckoError) {
         req.log.error({ endpoint: e.endpoint, status: e.status, gated: e.gated }, e.message)
-        return reply.code(502).send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
+        return reply
+          .code(502)
+          .send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
       }
       req.log.error(e)
       const cause = (e as { cause?: { code?: string } }).cause?.code

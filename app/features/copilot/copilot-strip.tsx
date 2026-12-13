@@ -41,7 +41,10 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
     exec.mutate(c, {
       onSuccess: (r) => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        setToast({ text: `Sent ${r.signatures.length} swap${r.signatures.length === 1 ? '' : 's'}${r.errors.length ? ` · ${r.errors.length} skipped` : ''}`, tone: 'good' })
+        setToast({
+          text: `Sent ${r.signatures.length} swap${r.signatures.length === 1 ? '' : 's'}${r.errors.length ? ` · ${r.errors.length} skipped` : ''}`,
+          tone: 'good',
+        })
         setSkipped((s) => [...s, c.id])
       },
       onError: (e) => {
@@ -91,7 +94,9 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
     return (
       <View style={[s.wrap, s.center]}>
         {toast ? <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text> : null}
-        <Text style={s.muted}>{(cards.data?.cards.length ?? 0) > 0 ? 'All cards handled.' : 'No hedges needed right now.'}</Text>
+        <Text style={s.muted}>
+          {(cards.data?.cards.length ?? 0) > 0 ? 'All cards handled.' : 'No hedges needed right now.'}
+        </Text>
         {skipped.length > 0 && (
           <Pressable onPress={() => setSkipped([])}>
             <Text style={s.link}>Show skipped</Text>
@@ -148,7 +153,11 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
           ) : null}
         </Animated.View>
       </GestureDetector>
-      {toast ? <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text> : <Text style={s.hint}>Swipe → to act · ← to skip</Text>}
+      {toast ? (
+        <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text>
+      ) : (
+        <Text style={s.hint}>Swipe → to act · ← to skip</Text>
+      )}
     </View>
   )
 }
@@ -156,12 +165,27 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
 const s = StyleSheet.create({
   wrap: { marginHorizontal: 12, minHeight: 150, justifyContent: 'center' },
   center: { alignItems: 'center', gap: 6 },
-  under: { ...StyleSheet.absoluteFill, bottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18 },
+  under: {
+    ...StyleSheet.absoluteFill,
+    bottom: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+  },
   underText: { fontSize: 14, fontWeight: '800', letterSpacing: 1 },
   card: { backgroundColor: theme.card, borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 14, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headline: { color: theme.text, fontSize: 15, fontWeight: '700', flex: 1 },
-  badge: { color: theme.accent, borderColor: theme.accent, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, fontSize: 11, fontWeight: '700' },
+  badge: {
+    color: theme.accent,
+    borderColor: theme.accent,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    fontSize: 11,
+    fontWeight: '700',
+  },
   why: { color: theme.muted, fontSize: 12, lineHeight: 16 },
   legs: { color: theme.text, fontSize: 12 },
   stat: { color: theme.text, fontSize: 12, fontWeight: '700' },
@@ -169,5 +193,12 @@ const s = StyleSheet.create({
   hint: { color: theme.muted, fontSize: 11, textAlign: 'center', marginTop: 4 },
   toast: { color: theme.accent, fontSize: 12, textAlign: 'center', marginTop: 4 },
   link: { color: theme.accent, fontSize: 12, fontWeight: '600' },
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(20,23,28,0.92)', borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(20,23,28,0.92)',
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
 })
