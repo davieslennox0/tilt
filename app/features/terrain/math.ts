@@ -2,11 +2,13 @@
  * Pure terrain math: layout, visual encodings and the Degen ↔ Defensive slider.
  * No React, no three.js: unit-tested in math.test.ts.
  */
-import type { AssetRisk, RiskResult } from './risk-types'
+import type { AssetRisk, Candle, RiskResult } from './risk-types'
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600
 export const TETHER_MIN_RHO = 0.5
-export const WORLD = 5.5 // layout radius in world units
+export const WORLD = 3.6 // layout radius in world units
+/** Candles closer than this overlap. */
+const MIN_GAP = 0.95
 
 // --- layout: correlated assets cluster together --------------------------------
 
@@ -54,8 +56,23 @@ export function layout(
   const cx = p.reduce((s, q) => s + q[0], 0) / n
   const cy = p.reduce((s, q) => s + q[1], 0) / n
   const maxR = Math.max(...p.map(([x, y]) => Math.hypot(x - cx, y - cy)), 1e-6)
-  const k = (WORLD * 0.8) / maxR
-  return p.map(([x, y]) => [(x - cx) * k, (y - cy) * k])
+  const k = WORLD / maxR
+  const q = p.map(([x, y]): [number, number] => [(x - cx) * k, (y - cy) * k])
+  // strongly correlated assets would sit inside each other: push pairs apart to MIN_GAP
+  for (let it = 0; it < 60; it++)
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const dx = q[j][0] - q[i][0]
+        const dy = q[j][1] - q[i][1]
+        const d = Math.hypot(dx, dy)
+        if (d >= MIN_GAP) continue
+        const ux = d > 1e-6 ? dx / d : Math.cos(i + j)
+        const uy = d > 1e-6 ? dy / d : Math.sin(i + j)
+        const push = (MIN_GAP - d) / 2
+        q[i] = [q[i][0] - ux * push, q[i][1] - uy * push]
+        q[j] = [q[j][0] + ux * push, q[j][1] + uy * push]
+      }
+  return q
 }
 
 // --- encodings -------------------------------------------------------------------
@@ -66,26 +83,121 @@ export function elevation(volAnn: number | null): number {
   return Math.sqrt(Math.min(Math.max(volAnn, 0), 4) / 4)
 }
 
-/** Node radius in world units from portfolio weight. */
-export function nodeRadius(weight: number): number {
-  return 0.16 + 0.75 * Math.sqrt(Math.max(0, weight))
+// --- candles ---------------------------------------------------------------------
+
+export const UP = '#22C55E'
+export const DOWN = '#EF4444'
+export const FLAT = '#8A93A0'
+/** |open→close| below this is a doji. */
+export const DOJI = 0.0005
+/** World height of one full scale unit (the 95th-percentile move). */
+export const CANDLE_HEIGHT = 1.5
+/** Quiet windows aren't magnified beyond this, so noise doesn't look like a move. */
+const MIN_SCALE = 0.001
+
+/** The candle with its close moved to the live price; extremes stretch to include it. */
+export function liveCandle(c: Candle | null | undefined, price: number | null | undefined): Candle | null {
+  if (!c || !(c.o > 0)) return null
+  if (price == null || !(price > 0)) return c
+  return { ...c, c: price, h: Math.max(c.h, price), l: Math.min(c.l, price) }
 }
 
-/** Pulse frequency (Hz) from volume momentum: steady ≈ 0.9 Hz, hot ≈ 3 Hz. */
-export function pulseHz(momentum: number | null): number {
-  return 0.4 + 0.5 * Math.min(Math.max(momentum ?? 1, 0), 5)
+export const candleChange = (c: Candle | null | undefined) => (c && c.o > 0 ? c.c / c.o - 1 : null)
+
+export function candleColor(change: number | null): string {
+  if (change == null || Math.abs(change) < DOJI) return FLAT
+  return change > 0 ? UP : DOWN
 }
 
-const RED = [0xf8, 0x71, 0x71]
-const AMBER = [0xf5, 0xa5, 0x24]
-const GREEN = [0x4a, 0xde, 0x80]
-
-/** Liquidity health 0–100 → red → amber → green, as [r,g,b] in 0..1. */
-export function healthColor(score: number): [number, number, number] {
-  const t = Math.min(Math.max(score, 0), 100) / 100
-  const [a, b, u] = t < 0.5 ? [RED, AMBER, t / 0.5] : [AMBER, GREEN, (t - 0.5) / 0.5]
-  return [0, 1, 2].map((i) => (a[i] + (b[i] - a[i]) * u) / 255) as [number, number, number]
+/** One shared vertical scale: the 95th percentile of each candle's furthest move from its open. */
+export function candleScale(candles: (Candle | null)[]): number {
+  const moves = candles
+    .filter((c): c is Candle => !!c)
+    .map((c) => Math.max(Math.abs(c.h / c.o - 1), Math.abs(c.l / c.o - 1), Math.abs(c.c / c.o - 1)))
+    .sort((a, b) => a - b)
+  if (!moves.length) return MIN_SCALE
+  return Math.max(MIN_SCALE, moves[Math.ceil(moves.length * 0.95) - 1])
 }
+
+export type CandleShape = {
+  /** heights above the terrain surface; the low sits on the ground */
+  bodyLow: number
+  bodyHigh: number
+  top: number
+  clampedTop: boolean
+  clampedBottom: boolean
+}
+
+export function candleShape(c: Candle | null, scale: number): CandleShape {
+  if (!c) return { bodyLow: 0, bodyHigh: 0.04, top: 0.04, clampedTop: false, clampedBottom: false }
+  const raw = (p: number) => (p / c.o - 1) / scale
+  const y = (p: number) => Math.min(1, Math.max(-1, raw(p))) * CANDLE_HEIGHT
+  const low = y(c.l)
+  const a = y(Math.min(c.o, c.c)) - low
+  const b = y(Math.max(c.o, c.c)) - low
+  const thin = Math.max(0, 0.04 - (b - a)) / 2 // keep a doji visible
+  const bodyLow = Math.max(0, a - thin)
+  const bodyHigh = Math.max(bodyLow + 0.04, b + thin)
+  const eps = 1e-9
+  return {
+    bodyLow,
+    bodyHigh,
+    top: Math.max(bodyHigh, y(c.h) - low),
+    clampedTop: raw(c.h) > 1 + eps,
+    clampedBottom: raw(c.l) < -1 - eps,
+  }
+}
+
+/** Body width from portfolio weight (0..1). */
+export const widthFromWeight = (w: number) => 0.28 + 0.5 * Math.sqrt(Math.min(1, Math.max(0, w)))
+/** Body width from pool depth: $30k → narrowest, $30M → widest, log scale. */
+export function widthFromLiquidity(reserveUsd: number): number {
+  const t = (Math.log10(Math.max(reserveUsd, 1)) - 4.5) / 3
+  return 0.26 + 0.36 * Math.min(1, Math.max(0, t))
+}
+
+// --- camera ------------------------------------------------------------------------
+
+export type Vec3 = [number, number, number]
+
+/**
+ * Closest orbit radius that keeps every point in view from any side, so auto-rotate never crops a candle.
+ * `pitch` is degrees above the horizon, `fov` the vertical field of view in degrees.
+ */
+export function fitRadius(points: Vec3[], centreY: number, pitch: number, fov: number, aspect: number): number {
+  const tanY = Math.tan((fov * Math.PI) / 360)
+  const tanX = tanY * aspect
+  const p = (pitch * Math.PI) / 180
+  let r = 0
+  for (let k = 0; k < 24; k++) {
+    const t = (2 * Math.PI * k) / 24
+    const [st, ct, sp, cp] = [Math.sin(t), Math.cos(t), Math.sin(p), Math.cos(p)]
+    for (const [x, y0, z] of points) {
+      const y = y0 - centreY
+      const towards = cp * (x * st + z * ct) + sp * y
+      const right = x * ct - z * st
+      const up = cp * y - sp * (x * st + z * ct)
+      r = Math.max(r, Math.abs(right) / (tanX * 0.93) + towards, Math.abs(up) / (tanY * 0.88) + towards)
+    }
+  }
+  return Math.min(24, Math.max(5, r))
+}
+
+// --- labels ------------------------------------------------------------------------
+
+export type LabelBox = { i: number; x: number; y: number; text: string }
+
+/** Greedy: boxes come largest node first; one is dropped if it would overlap a box already placed. */
+export function placeLabels<T extends LabelBox>(boxes: T[], showAll = false): T[] {
+  if (showAll) return boxes
+  const placed: T[] = []
+  const half = (b: T) => b.text.length * 3.6 + 4
+  for (const b of boxes)
+    if (placed.every((p) => Math.abs(p.x - b.x) > half(p) + half(b) || Math.abs(p.y - b.y) > 16)) placed.push(b)
+  return placed
+}
+
+// --- tethers -----------------------------------------------------------------------
 
 export type Tether = { i: number; j: number; rho: number; strength: number }
 

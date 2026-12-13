@@ -19,6 +19,7 @@ import { twapRoutes } from './routes/twap.js'
 import { startAlerts } from './alerts/poller.js'
 import { crashRoutes } from './routes/crash.js'
 import { marketRoutes } from './routes/market.js'
+import { priceRoutes } from './routes/prices.js'
 
 const env = loadEnv()
 const app = Fastify({ logger: { level: 'info' }, trustProxy: true })
@@ -79,6 +80,7 @@ app.get('/health', async () => {
 crashRoutes(app, stateDb)
 walletRoutes(app, { rpc, cg, jup, reserves })
 const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
+priceRoutes(app, { cg })
 marketRoutes(app, { cg, cache, reserves })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
 executeRoutes(app, { rpc, jup, cg, cache, activity })

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { deepestIncluded, deepestPool, PoolSummary, tokensMulti } from '../coingecko/onchain.js'
 import type { TieredCache } from '../lib/cache.js'
+import { windowCandle } from '../market/candle.js'
 import { barSeconds, fetchBars, isTimeframe, Timeframe, TIMEFRAMES } from '../market/ohlcv.js'
 import { cpmmImpact, cpmmSafeMaxUsd, liquidityHealth } from '../risk/liquidity.js'
 import {
@@ -95,7 +96,7 @@ export function marketRoutes(
           if (!pool || !(pool.reserveUsd > 0)) return null
           reserves?.record(pool.address, pool.reserveUsd)
           const bars = await optional(fetchBars(cg, pool.address, t.mint, tf), [])
-          return { ...t, pool, series: align(bars, grid, step) }
+          return { ...t, pool, series: align(bars, grid, step), candle: windowCandle(bars, tf) }
         }),
       )
     ).filter((r) => r != null)
@@ -147,6 +148,7 @@ export function marketRoutes(
           symbol: r.symbol,
           kind: r.kind,
           priceUsd: price,
+          candle: r.candle,
           /** over the selected window, from traded bars */
           change: firstIdx < 0 ? null : priceChange(r.series.closes, r.series.closes.length - 1 - firstIdx),
           /** share of the map's total pool depth: sizes the node */
@@ -188,7 +190,9 @@ export function marketRoutes(
     if (!isTimeframe(tf)) return reply.code(400).send({ error: 'invalid_tf', allowed: Object.keys(TIMEFRAMES) })
     try {
       // Same answer for everyone, so one computation a minute serves all users.
-      return await cache.wrap(`market:risk:${tf}`, 60_000, () => compute(tf))
+      // Keyed by the current bar, so the first request after a rollover rebuilds the candles.
+      const bar = Math.floor(Date.now() / 1000 / barSeconds(tf))
+      return await cache.wrap(`market:risk:v2:${tf}:${bar}`, 60_000, () => compute(tf))
     } catch (e) {
       req.log.error(e)
       if (e instanceof CoinGeckoError)

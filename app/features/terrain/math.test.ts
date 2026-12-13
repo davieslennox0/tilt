@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CANDLE_HEIGHT,
+  candleColor,
+  candleScale,
+  candleShape,
   covAccessor,
+  DOWN,
   elevation,
-  healthColor,
+  fitRadius,
+  FLAT,
+  liveCandle,
+  placeLabels,
+  UP,
+  widthFromLiquidity,
   layout,
   portfolioVolAnn,
   sliderWeights,
@@ -34,12 +44,6 @@ describe('encodings', () => {
     expect(elevation(0)).toBe(0)
     expect(elevation(0.4)).toBeLessThan(elevation(1))
     expect(elevation(10)).toBe(1)
-  })
-  it('health colour goes red → amber → green', () => {
-    const [r0, g0] = healthColor(0)
-    const [r1, g1] = healthColor(100)
-    expect(r0).toBeGreaterThan(g0)
-    expect(g1).toBeGreaterThan(r1)
   })
   it('tethers only for |ρ| > 0.5, both signs', () => {
     const R = [
@@ -105,5 +109,56 @@ describe('slider', () => {
   })
   it('zones split the arc into five', () => {
     expect([0, 0.19, 0.2, 0.5, 0.99, 1].map(zoneOf)).toEqual([0, 0, 1, 2, 4, 4])
+  })
+})
+
+describe('candles', () => {
+  const k = (o: number, h: number, l: number, c: number) => ({ o, h, l, c, bars: 5, rollsAt: 0 })
+  it('moves the close to the live price and stretches the extremes', () => {
+    expect(liveCandle(k(100, 105, 98, 101), 107)).toMatchObject({ o: 100, h: 107, l: 98, c: 107 })
+    expect(liveCandle(k(100, 105, 98, 101), null)).toMatchObject({ c: 101 })
+    expect(liveCandle(null, 5)).toBeNull()
+  })
+  it('colours up, down and doji', () => {
+    expect([candleColor(0.01), candleColor(-0.01), candleColor(0.0004), candleColor(null)]).toEqual([UP, DOWN, FLAT, FLAT])
+  })
+  it('shares one scale and clamps outliers beyond the 95th percentile', () => {
+    const calm = Array.from({ length: 23 }, () => k(100, 102, 99, 101))
+    const wild = k(100, 180, 100, 170)
+    const scale = candleScale([...calm, wild])
+    expect(scale).toBeCloseTo(0.02, 10)
+    expect(candleShape(wild, scale)).toMatchObject({ clampedTop: true, clampedBottom: false })
+    expect(candleShape(wild, scale).top).toBeCloseTo(CANDLE_HEIGHT, 10)
+    expect(candleShape(calm[0], scale).clampedTop).toBe(false)
+  })
+  it('stands the low on the ground with the body inside the wick', () => {
+    const s = candleShape(k(100, 102, 99, 101), 0.02)
+    expect(s.bodyLow).toBeCloseTo(CANDLE_HEIGHT * 0.5, 10)
+    expect(s.bodyHigh).toBeCloseTo(CANDLE_HEIGHT, 10)
+    expect(s.top).toBeCloseTo(CANDLE_HEIGHT * 1.5, 10)
+  })
+  it('keeps a flat candle visible', () => {
+    const s = candleShape(k(100, 100, 100, 100), 0.02)
+    expect(s.bodyHigh - s.bodyLow).toBeGreaterThanOrEqual(0.04)
+  })
+  it('body width grows with liquidity', () => {
+    expect(widthFromLiquidity(100_000)).toBeLessThan(widthFromLiquidity(10_000_000))
+  })
+})
+
+describe('camera and labels', () => {
+  it('moves back for wider scenes and narrower screens', () => {
+    const a = fitRadius([[2, 0, 0], [-2, 1, 0]], 0.5, 38, 45, 1)
+    expect(fitRadius([[4, 0, 0], [-4, 1, 0]], 0.5, 38, 45, 1)).toBeGreaterThan(a)
+    expect(fitRadius([[2, 0, 0], [-2, 1, 0]], 0.5, 38, 45, 0.6)).toBeGreaterThan(a)
+  })
+  it('drops a label that overlaps a larger one, unless all are shown', () => {
+    const b = [
+      { i: 0, x: 100, y: 50, text: 'SOL' },
+      { i: 1, x: 110, y: 55, text: 'WETH' },
+      { i: 2, x: 200, y: 50, text: 'JUP' },
+    ]
+    expect(placeLabels(b).map((l) => l.i)).toEqual([0, 2])
+    expect(placeLabels(b, true)).toHaveLength(3)
   })
 })

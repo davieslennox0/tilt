@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
+import { untilRollover } from './use-live-prices'
 import type { MarketResult, Timeframe } from './risk-types'
 
 /** Tradable universe (xStocks + majors), independent of what the wallet holds. */
@@ -7,7 +8,8 @@ export function useMarket(tf: Timeframe, enabled: boolean) {
   return useQuery({
     queryKey: ['market', tf],
     enabled,
-    staleTime: 60_000,
+    staleTime: 15_000,
+    refetchInterval: (q) => untilRollover(q.state.data?.assets),
     placeholderData: (prev) => prev,
     queryFn: async (): Promise<MarketResult> => {
       const res = await fetch(`${AppConfig.apiUrl}/market/risk?tf=${tf}`)

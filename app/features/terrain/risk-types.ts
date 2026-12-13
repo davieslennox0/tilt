@@ -6,7 +6,11 @@ export const TIMEFRAMES: Timeframe[] = ['5m', '1h', '24h', '7d', '30d']
 
 export type SafeMax = { usd: number; units: number; source: 'jupiter' | 'cpmm' | 'pending'; quotes: number }
 
+/** Mirrors server/src/market/candle.ts: one candle for the whole timeframe window. */
+export type Candle = { o: number; h: number; l: number; c: number; bars: number; rollsAt: number }
+
 export type AssetRisk = {
+  candle?: Candle | null
   mint: string
   symbol: string
   weight: number

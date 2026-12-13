@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGeckoError } from '../coingecko/client.js'
 import { deepestPool, PoolSummary } from '../coingecko/onchain.js'
 import { TieredCache } from '../lib/cache.js'
+import { Candle, windowCandle } from '../market/candle.js'
 import { barSeconds, fetchBars, isTimeframe, Timeframe, TIMEFRAMES } from '../market/ohlcv.js'
 import { cpmmImpact, liquidityHealth, searchSafeMax, SafeMax } from '../risk/liquidity.js'
 import {
@@ -50,6 +51,7 @@ export type AssetRisk = {
   /** bars that actually traded in the window */
   observed: number
   lowConfidence: boolean
+  candle: Candle | null
   /** 5m view only: raw 5-minute price change and reserve change */
   pulse?: { priceChange5m: number | null; reserveChange5m: number | null }
   liquidity: {
@@ -166,17 +168,13 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
 
     // OHLCV for every node + benchmark, aligned on one grid
     const series = new Map<string, Aligned>()
+    const candles = new Map<string, Candle | null>()
     await Promise.all([
-      ...nodes.map(async (h) =>
-        series.set(
-          h.mint,
-          align(
-            STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf),
-            grid,
-            step,
-          ),
-        ),
-      ),
+      ...nodes.map(async (h) => {
+        const bars = STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf)
+        series.set(h.mint, align(bars, grid, step))
+        candles.set(h.mint, windowCandle(bars, tf))
+      }),
       ...BENCHMARKS.map(async (b, i) => {
         const p = benchPools[i]
         series.set(b.id, align(p ? await fetchBars(cg, p.address, b.mint, tf) : [], grid, step))
@@ -255,6 +253,7 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
         observed: s.observed,
         lowConfidence:
           !STABLE_MINTS.has(h.mint) && (rets.length < MIN_CONFIDENT_SAMPLES || s.observed < MIN_CONFIDENT_SAMPLES),
+        candle: candles.get(h.mint) ?? null,
         ...(tf === '5m' ? { pulse: { priceChange5m: priceChange(s.closes, 5), reserveChange5m: rc['5m'] } } : {}),
         liquidity: {
           score: health.score,

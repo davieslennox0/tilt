@@ -34,7 +34,7 @@ export const ENDPOINTS = {
   },
   tokenPrice: {
     path: '/onchain/simple/networks/solana/token_price/{addresses}',
-    purpose: 'Wallet scan: USD price for each mint (batch, up to 30 per call).',
+    purpose: 'Wallet scan: USD price for each mint (batch, up to 30 per call). Also the live candle close: the app polls it every 15 s for the tokens on screen.',
     ttlMs: 15_000,
     phase: 'P1',
   },
@@ -63,6 +63,13 @@ export const ENDPOINTS = {
       'Registry: maps Solana mints to coin ids to identify xStocks (and later the copilot buy allowlist: USDC, cbBTC, xStocks). Only the derived mint map is cached.',
     ttlMs: 24 * 60 * 60_000,
     phase: 'P2',
+  },
+  coinsMarkets: {
+    path: '/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=250&page=1',
+    purpose:
+      'Market search: orders the browse list of Solana assets by market cap. Pools and prices for the list come from tokens/multi.',
+    ttlMs: 60 * 60_000,
+    phase: 'P6',
   },
 } as const
 
