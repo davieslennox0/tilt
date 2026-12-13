@@ -200,17 +200,23 @@ function Bridge({
     return hit?.instanceId ?? null
   }
   const last = useRef(0)
+  const sent = useRef('')
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
     if (t - last.current < 0.25) return
     last.current = t
-    onLabels(
-      labelIdx.map((i) => {
-        const n = nodes[i]
-        const v = new THREE.Vector3(n.x, heightAt(nodes, scale, n.x, n.z) + n.radius * 2.1, n.z).project(camera)
-        return { i, x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height, visible: v.z < 1 }
-      }),
-    )
+    const labels = labelIdx.map((i) => {
+      const n = nodes[i]
+      const v = new THREE.Vector3(n.x, heightAt(nodes, scale, n.x, n.z) + n.radius * 2.1, n.z).project(camera)
+      const x = Math.round(((v.x + 1) / 2) * size.width)
+      const y = Math.round(((1 - v.y) / 2) * size.height)
+      return { i, x, y, visible: v.z < 1 }
+    })
+    // each call re-renders the whole screen: skip it while the camera is still
+    const key = JSON.stringify(labels)
+    if (key === sent.current) return
+    sent.current = key
+    onLabels(labels)
   })
   return null
 }
