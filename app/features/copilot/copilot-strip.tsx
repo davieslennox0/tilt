@@ -119,30 +119,30 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
             accessibilityHint="Opens the details to review before anything is traded"
             onPress={() => act(card)}
           >
-          <View style={s.row}>
-            <Text style={s.headline} numberOfLines={1}>
-              {card.headline}
+            <View style={s.row}>
+              <Text style={s.headline} numberOfLines={1}>
+                {card.headline}
+              </Text>
+              <Text style={[s.badge, card.mode === 'twap' && { color: theme.warn, borderColor: theme.warn }]}>
+                {card.mode === 'twap' ? 'TWAP' : 'Instant'}
+              </Text>
+            </View>
+            <Text style={s.why} numberOfLines={2}>
+              {card.why}
             </Text>
-            <Text style={[s.badge, card.mode === 'twap' && { color: theme.warn, borderColor: theme.warn }]}>
-              {card.mode === 'twap' ? 'TWAP' : 'Instant'}
+            <Text style={s.legs} numberOfLines={1}>
+              Sell {sells} → {buys}
             </Text>
-          </View>
-          <Text style={s.why} numberOfLines={2}>
-            {card.why}
-          </Text>
-          <Text style={s.legs} numberOfLines={1}>
-            Sell {sells} → {buys}
-          </Text>
-          <View style={s.row}>
-            <Text style={[s.stat, { color: theme.accent }]}>
-              Vol {card.est_vol_reduction_pct >= 0 ? '−' : '+'}
-              {Math.abs(card.est_vol_reduction_pct)}%
-            </Text>
-            <Text style={s.stat}>Impact {card.est_impact_bps} bps</Text>
-            <Text style={s.muted}>
-              {queue.length > 1 ? `1 of ${queue.length}` : ''} {cards.data?.source === 'rules' ? '· rules' : ''}
-            </Text>
-          </View>
+            <View style={s.row}>
+              <Text style={[s.stat, { color: theme.accent }]}>
+                Vol {card.est_vol_reduction_pct >= 0 ? '−' : '+'}
+                {Math.abs(card.est_vol_reduction_pct)}%
+              </Text>
+              <Text style={s.stat}>Impact {card.est_impact_bps} bps</Text>
+              <Text style={s.muted}>
+                {queue.length > 1 ? `1 of ${queue.length}` : ''} {cards.data?.source === 'rules' ? '· rules' : ''}
+              </Text>
+            </View>
           </Pressable>
         </Animated.View>
       </GestureDetector>
