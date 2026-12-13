@@ -177,8 +177,12 @@ Priorities: concentration (one asset with a large weight), illiquid or draining 
 headline: at most 60 characters, imperative ("Trim BONK by 40% into USDC").
 why: one or two sentences, at most 200 characters, citing the numbers that justify it. No advice disclaimers.`
 
-export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowlist) {
+/** `focus` is the one asset the user is looking at; the answer is then a single card about it. */
+export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowlist, focus?: number) {
   return JSON.stringify({
+    ...(focus == null
+      ? {}
+      : { request: `Return exactly one card. Its only sell must be A${focus + 1}, the asset the user wants to hedge.` }),
     metrics: summary,
     allowed_buys: [...allow.entries()].map(([id, a]) => ({ id, symbol: a.symbol, kind: a.kind })),
   })
@@ -345,6 +349,21 @@ export async function enrich(
 // ---------------------------------------------------------------------------------
 // Rule-based cards: used when no LLM key is set or the LLM call fails
 // ---------------------------------------------------------------------------------
+
+/** One card that trims a single asset: more when it is thin, less when it is calm. */
+export function focusProposal(r: RiskResult, i: number): Proposal {
+  const a = r.assets[i]
+  const thin = a.liquidity.score < 40
+  const pct = thin || (a.volAnn ?? 0) > 1 ? 50 : 30
+  const vol = a.volAnn == null ? '' : ` at ${Math.round(a.volAnn * 100)}% volatility`
+  return {
+    headline: `Trim ${a.symbol} by ${pct}%`,
+    why: `${a.symbol} is ${Math.round(a.weight * 100)}% of your portfolio${vol}${thin ? `, and its liquidity health is only ${a.liquidity.score}/100` : ''}.`,
+    sells: [{ asset: `A${i + 1}`, pct }],
+    buys: [{ asset: 'USDC', weight: 1 }],
+    mode: 'instant',
+  }
+}
 
 export function ruleProposals(r: RiskResult, allow: Allowlist): Proposal[] {
   const out: Proposal[] = []

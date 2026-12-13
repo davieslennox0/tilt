@@ -1,5 +1,6 @@
 import { CoinGecko, CoinGeckoError } from './client.js'
 import { MULTI_BATCH } from './endpoints.js'
+import { STABLE_MINTS } from '../risk/stats.js'
 
 // --- Response shapes (only the fields we use) ---------------------------------
 
@@ -57,7 +58,12 @@ export type PoolSummary = {
   /** this pool's USD price for the held token (base or quote side) */
   priceUsd: number | null
   url: string
+  /** where bars come from: a busy dollar-quoted pool when there is one, else the same pool */
+  chartAddress: string
 }
+
+/** A dollar-quoted pool charts the token if it has at least this share of the deepest pool's reserve and volume. */
+const CHART_MIN_SHARE = 0.2
 
 const num = (s: string | null | undefined) => (s == null ? 0 : Number(s) || 0)
 const chunk = <T>(xs: T[], n: number) =>
@@ -155,7 +161,26 @@ export function pickDeepest(pools: CgPool[], mint: string): PoolSummary | null {
         ? num(a.quote_token_price_usd)
         : null,
     url: `https://www.geckoterminal.com/solana/pools/${a.address}`,
+    chartAddress: chartPool(candidates, best).attributes.address,
   }
+}
+
+/**
+ * A pool quoted in SOL or another volatile token gets its dollar bars by conversion, and a conversion that is out by
+ * a minute shows up as a ~1% spike and back. Dollar-quoted pools don't have that noise.
+ */
+function chartPool(candidates: CgPool[], deepest: CgPool): CgPool {
+  const quotedInUsd = (p: CgPool) =>
+    STABLE_MINTS.has((p.relationships?.quote_token?.data.id ?? '').replace(/^solana_/, ''))
+  if (quotedInUsd(deepest)) return deepest
+  const a = deepest.attributes
+  const ok = candidates.filter(
+    (p) =>
+      quotedInUsd(p) &&
+      num(p.attributes.reserve_in_usd) >= CHART_MIN_SHARE * num(a.reserve_in_usd) &&
+      num(p.attributes.volume_usd?.h24) >= CHART_MIN_SHARE * num(a.volume_usd?.h24),
+  )
+  return ok.sort((x, y) => num(y.attributes.reserve_in_usd) - num(x.attributes.reserve_in_usd))[0] ?? deepest
 }
 
 /** Deepest of the top_pools CoinGecko already included in a tokens/multi response (no extra calls). */

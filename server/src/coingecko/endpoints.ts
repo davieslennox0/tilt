@@ -41,7 +41,7 @@ export const ENDPOINTS = {
   ohlcvMinute: {
     path: '/onchain/networks/solana/pools/{pool}/ohlcv/minute?aggregate={1|15}&limit={60|96}&currency=usd&token={mint}',
     purpose:
-      'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding, each market-map token and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
+      'Risk (5m pulse, 1h, 24h): minute bars of each token’s price pool (the deepest, or a busy dollar-quoted one) for each holding, each market-map token and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum; the same bars are the history row in focus mode.',
     ttlMs: 60_000,
     phase: 'P2',
   },
@@ -70,6 +70,12 @@ export const ENDPOINTS = {
       'Market search: orders the browse list of Solana assets by market cap. Pools and prices for the list come from tokens/multi.',
     ttlMs: 60 * 60_000,
     phase: 'P6',
+  },
+  walletPnl: {
+    path: '/onchain/wallets/{address}/pnl?networks=solana',
+    purpose: 'Focus mode: average buy price and unrealized PnL of the focused asset, when the wallet holds it.',
+    ttlMs: 60_000,
+    phase: 'P7',
   },
 } as const
 

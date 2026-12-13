@@ -171,13 +171,13 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     const candles = new Map<string, Candle | null>()
     await Promise.all([
       ...nodes.map(async (h) => {
-        const bars = STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf)
+        const bars = STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.chartAddress, h.mint, tf)
         series.set(h.mint, align(bars, grid, step))
         candles.set(h.mint, windowCandle(bars, tf))
       }),
       ...BENCHMARKS.map(async (b, i) => {
         const p = benchPools[i]
-        series.set(b.id, align(p ? await fetchBars(cg, p.address, b.mint, tf) : [], grid, step))
+        series.set(b.id, align(p ? await fetchBars(cg, p.chartAddress, b.mint, tf) : [], grid, step))
       }),
     ])
 

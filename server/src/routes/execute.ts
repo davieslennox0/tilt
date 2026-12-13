@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { TieredCache } from '../lib/cache.js'
 import { CoinGecko } from '../coingecko/client.js'
-import { Jupiter } from '../jupiter/client.js'
+import { Jupiter, USDC_MINT } from '../jupiter/client.js'
 import { tokensMulti } from '../coingecko/onchain.js'
 import { loadRegistry } from '../risk/xstock.js'
 import { isPubkey, SolanaRpc } from '../solana/rpc.js'
@@ -18,6 +18,7 @@ import {
   slippageBps,
   toBase64,
 } from '../execute/build.js'
+import type { Catalog } from '../market/catalog.js'
 import { ActivityLog } from '../store/activity.js'
 
 const Pubkey = z.string().refine(isPubkey, 'invalid pubkey')
@@ -36,6 +37,8 @@ const BuildBody = z.object({
       .max(5),
   }),
 })
+
+const BuyBody = z.object({ owner: Pubkey, mint: Pubkey, usd: z.number().min(1).max(10_000) })
 
 export type BuiltLeg = {
   inputMint: string
@@ -61,18 +64,21 @@ export type BuildOutcome =
 /**
  * Re-quote and build every leg of `action` for `owner` from live balances.
  * Shared by instant execution and TWAP slices (which pass absolute `raw` sell amounts).
+ * `chosen` is a token the user picked to buy themselves; hedges stay inside the allowlist.
  */
-export async function buildAction(deps: BuildDeps, owner: string, action: Action, maxImpact = MAX_INSTANT_IMPACT): Promise<BuildOutcome> {
+export async function buildAction(deps: BuildDeps, owner: string, action: Action, maxImpact = MAX_INSTANT_IMPACT, chosen?: string): Promise<BuildOutcome> {
   const jup = deps.jup
   if (!jup) return { ok: false, status: 503, body: { error: 'jupiter_unavailable' } }
   // buys must stay inside the allowlist even if the client edits the card
   const registry = await loadRegistry(deps.cg, deps.cache)
   const raw = await deps.rpc.holdings(owner)
   const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
-  const bad = action.buys.filter((b) => !allowed.has(b.mint))
+  const bad = action.buys.filter((b) => !allowed.has(b.mint) && b.mint !== chosen)
   if (bad.length) return { ok: false, status: 400, body: { error: 'buy_not_allowlisted', mints: bad.map((b) => b.mint) } }
 
   const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
+  if (chosen && action.sells.some((s) => s.raw != null && BigInt(s.raw) > (balances.get(s.mint) ?? 0n)))
+    return { ok: false, status: 400, body: { error: 'insufficient_usdc' } }
   const { legs, skipped } = planLegs(action, balances)
   if (legs.length === 0) return { ok: false, status: 400, body: { error: 'nothing_to_execute', skipped } }
 
@@ -139,8 +145,14 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
 
 export function executeRoutes(
   app: FastifyInstance,
-  deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog },
+  deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog; catalog: Catalog },
 ) {
+  const decimalsOf = async (mints: string[]) => {
+    // only for showing amounts on the confirm sheet, so a failure here must not block the swap
+    const meta = await tokensMulti(deps.cg, mints).catch(() => null)
+    return Object.fromEntries(mints.map((m) => [m, meta?.tokens.get(m)?.attributes.decimals ?? null]))
+  }
+
   app.post('/execute/build', async (req, reply) => {
     const parsed = BuildBody.safeParse(req.body)
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues.slice(0, 5) })
@@ -148,11 +160,7 @@ export function executeRoutes(
     if (mode === 'twap') return reply.code(409).send({ error: 'use_twap_endpoint', endpoint: '/twap/create' })
 
     const mints = [...new Set([...action.sells, ...action.buys].map((x) => x.mint))]
-    const [r, meta] = await Promise.all([
-      buildAction(deps, owner, action),
-      // only for showing amounts on the confirm sheet, so a failure here must not block the swap
-      tokensMulti(deps.cg, mints).catch(() => null),
-    ])
+    const [r, decimals] = await Promise.all([buildAction(deps, owner, action), decimalsOf(mints)])
     if (!r.ok) return reply.code(r.status).send(r.body)
     const { legs: built, errors, minContextSlot, expiresAt } = r
     deps.activity.add({
@@ -165,7 +173,37 @@ export function executeRoutes(
       owner,
       cardId: cardId ?? null,
       legs: built,
-      decimals: Object.fromEntries(mints.map((m) => [m, meta?.tokens.get(m)?.attributes.decimals ?? null])),
+      decimals,
+      errors,
+      expiresAt,
+      serverNow: Date.now(),
+      minContextSlot,
+      blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY,
+    }
+  })
+
+  /** Buy one listed asset with USDC. Same re-quote, impact cap and expiry as a hedge. */
+  app.post('/execute/buy', async (req, reply) => {
+    const p = BuyBody.safeParse(req.body)
+    if (!p.success) return reply.code(400).send({ error: 'invalid_body', issues: p.error.issues.slice(0, 5) })
+    const { owner, mint, usd } = p.data
+    if (!(await deps.catalog.get(mint))) return reply.code(400).send({ error: 'asset_not_listed' })
+    const action: Action = {
+      sells: [{ mint: USDC_MINT, pct: 100, raw: String(Math.round(usd * 1e6)) }],
+      buys: [{ mint, weight: 1 }],
+    }
+    const [r, decimals] = await Promise.all([
+      buildAction(deps, owner, action, MAX_INSTANT_IMPACT, mint),
+      decimalsOf([USDC_MINT, mint]),
+    ])
+    if (!r.ok) return reply.code(r.status).send(r.body)
+    const { legs, errors, minContextSlot, expiresAt } = r
+    deps.activity.add({ owner, kind: 'built', cardId: null, detail: { legs: legs.length, errors: errors.length } })
+    return {
+      owner,
+      cardId: null,
+      legs,
+      decimals,
       errors,
       expiresAt,
       serverNow: Date.now(),

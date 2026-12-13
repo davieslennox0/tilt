@@ -12,6 +12,25 @@ export type Candle = {
   rollsAt: number
 }
 
+/** Bars in the focus mode history row. */
+export const historyBars = (tf: Timeframe) => (tf === '5m' ? 30 : TIMEFRAMES[tf].limit)
+
+/** The last `historyBars` candles, oldest first. Steps without a trade are flat at the previous close. */
+export function historyRow(bars: Bar[], tf: Timeframe, nowSec = Date.now() / 1000): Omit<Bar, 'v'>[] {
+  const step = barSeconds(tf)
+  const byStep = new Map(bars.map((b) => [Math.floor(b.t / step), b]))
+  const current = Math.floor(nowSec / step)
+  const first = current - historyBars(tf) + 1
+  let last = bars.filter((b) => b.t < first * step).sort((a, b) => b.t - a.t)[0]?.c
+  const out: Omit<Bar, 'v'>[] = []
+  for (let k = first; k <= current; k++) {
+    const b = byStep.get(k)
+    if (b) out.push({ t: k * step, o: b.o, h: b.h, l: b.l, c: (last = b.c) })
+    else if (last != null) out.push({ t: k * step, o: last, h: last, l: last, c: last })
+  }
+  return out
+}
+
 /** Bars per candle. The 5m view fetches 60 one-minute bars for correlation, but its candle covers the last 5. */
 export const candleBars = (tf: Timeframe) => (tf === '5m' ? 5 : TIMEFRAMES[tf].limit)
 

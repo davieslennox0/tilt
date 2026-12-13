@@ -11,6 +11,7 @@ import {
   buildAllowlist,
   Card,
   enrich,
+  focusProposal,
   LLM_SCHEMA,
   LlmCards,
   Proposal,
@@ -43,10 +44,14 @@ export function copilotRoutes(
     computeRisk: (owner: string, tf: Timeframe) => Promise<RiskResult>
   },
 ) {
-  async function cardsFor(owner: string, tf: Timeframe): Promise<CardsResult> {
+  async function cardsFor(owner: string, tf: Timeframe, mint?: string): Promise<CardsResult> {
     const r = await deps.computeRisk(owner, tf)
     const registry = await loadRegistry(deps.cg, deps.cache)
     const allow = buildAllowlist(registry, r.assets)
+
+    const focus = mint ? r.assets.findIndex((a) => a.mint === mint) : undefined
+    if (focus === -1)
+      return { tf, source: 'rules', model: null, note: 'not_held', computedAt: new Date().toISOString(), cards: [] }
 
     let proposals: Proposal[] = []
     let source: CardsResult['source'] = 'rules'
@@ -57,19 +62,23 @@ export function copilotRoutes(
       try {
         const out = await deps.llm.json({
           system: SYSTEM_PROMPT,
-          user: userPrompt(summarize(r), allow),
+          user: userPrompt(summarize(r), allow, focus),
           name: 'hedge_cards',
           schema: LLM_SCHEMA as unknown as Record<string, unknown>,
           validate: LlmCards,
         })
-        proposals = out.cards.slice(0, 3)
-        source = 'llm'
+        const only = `A${(focus ?? 0) + 1}`
+        proposals =
+          focus == null
+            ? out.cards.slice(0, 3)
+            : out.cards.filter((c) => c.sells.length === 1 && c.sells[0].asset.trim() === only).slice(0, 1)
+        if (focus == null || proposals.length) source = 'llm'
       } catch (e) {
         note = `llm_failed: ${(e as Error).message.slice(0, 120)}`
         app.log.warn({ err: (e as Error).message }, 'copilot LLM failed; using rules')
       }
     }
-    if (source === 'rules') proposals = ruleProposals(r, allow)
+    if (source === 'rules') proposals = focus == null ? ruleProposals(r, allow) : [focusProposal(r, focus)]
 
     const quote = async (mint: string, raw: bigint) => (deps.jup ? deps.jup.quote(mint, raw) : null)
     const cards: Card[] = []
@@ -90,13 +99,16 @@ export function copilotRoutes(
     }
   }
 
-  app.get<{ Params: { pubkey: string }; Querystring: { tf?: string } }>('/wallet/:pubkey/cards', async (req, reply) => {
+  app.get<{ Params: { pubkey: string }; Querystring: { tf?: string; mint?: string } }>('/wallet/:pubkey/cards', async (req, reply) => {
     const { pubkey } = req.params
     const tf = req.query.tf ?? '24h'
-    if (!isPubkey(pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
+    const mint = req.query.mint || undefined
+    if (!isPubkey(pubkey) || (mint && !isPubkey(mint))) return reply.code(400).send({ error: 'invalid_pubkey' })
     if (!isTimeframe(tf)) return reply.code(400).send({ error: 'invalid_tf' })
     try {
-      return await deps.cache.wrap(`cards:${pubkey}:${tf}`, CARDS_TTL_MS, () => cardsFor(pubkey, tf))
+      return await deps.cache.wrap(`cards:${pubkey}:${tf}${mint ? `:${mint}` : ''}`, CARDS_TTL_MS, () =>
+        cardsFor(pubkey, tf, mint),
+      )
     } catch (e) {
       req.log.error(e)
       return reply.code(502).send({ error: 'copilot_error', message: (e as Error).message })

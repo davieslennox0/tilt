@@ -4,7 +4,8 @@
  * Alignment: bars are placed on a fixed grid (step = bar seconds) spanning the
  * window. A missing onchain bar means "no trades", so the last close carries
  * forward; leading gaps stay empty. A return exists at t when both t and t-1
- * have a price. Pairwise statistics use only the return pairs both assets have.
+ * have a price. Returns are winsorized, so one bad print can't pass for volatility.
+ * Pairwise statistics use only the return pairs both assets have.
  */
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }
@@ -49,7 +50,31 @@ export function align(bars: Bar[], grid: number[], stepSec: number): Aligned {
     const p = i > 0 ? closes[i - 1] : null
     return c != null && p != null && c > 0 && p > 0 ? Math.log(c / p) : null
   })
-  return { grid, returns, observed, volume, closes }
+  return { grid, returns: winsorize(returns), observed, volume, closes }
+}
+
+export const WINSOR_SIGMA = 5
+/** Fewer moves than this can't show what a normal one looks like. */
+const WINSOR_MIN_MOVES = 12
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b)
+  const m = s.length >> 1
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+
+/**
+ * Clips returns at ±5σ. σ is the robust one (1.4826 × median absolute deviation): the plain σ is inflated by the very
+ * spikes it should catch, and in 60 bars hardly anything can be 5 of those away. Bars without a move don't count
+ * towards σ, otherwise every real move of a quiet token would be clipped.
+ */
+export function winsorize(returns: (number | null)[], k = WINSOR_SIGMA): (number | null)[] {
+  const moves = returns.filter((r): r is number => r != null && r !== 0)
+  if (moves.length < WINSOR_MIN_MOVES) return returns
+  const m = median(moves)
+  const limit = k * 1.4826 * median(moves.map((r) => Math.abs(r - m)))
+  if (!(limit > 0)) return returns
+  return returns.map((r) => (r == null ? null : Math.min(m + limit, Math.max(m - limit, r))))
 }
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length

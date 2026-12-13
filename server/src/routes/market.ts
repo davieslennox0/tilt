@@ -82,11 +82,9 @@ async function optional<T>(p: Promise<T>, fallback: T): Promise<T> {
 
 export function marketRoutes(
   app: FastifyInstance,
-  deps: { cg: CoinGecko; cache: TieredCache; reserves?: ReserveHistory },
+  deps: { cg: CoinGecko; cache: TieredCache; catalog: Catalog; reserves?: ReserveHistory },
 ) {
-  const { cg, cache, reserves } = deps
-  const catalog = new Catalog(cg, cache)
-
+  const { cg, cache, catalog, reserves } = deps
   const universe = () =>
     cache.wrap<MarketToken[]>('market:universe:v1', 6 * 60 * 60_000, async () => {
       const { xstocks } = await loadRegistry(cg, cache)
@@ -114,7 +112,7 @@ export function marketRoutes(
           const pool = await optional(deepestPool(cg, t.mint), null)
           if (!pool || !(pool.reserveUsd > 0)) return null
           reserves?.record(pool.address, pool.reserveUsd)
-          const bars = await optional(fetchBars(cg, pool.address, t.mint, tf), [])
+          const bars = await optional(fetchBars(cg, pool.chartAddress, t.mint, tf), [])
           return { ...t, pool, series: align(bars, grid, step), candle: windowCandle(bars, tf) }
         }),
       )
@@ -227,7 +225,7 @@ export function marketRoutes(
       // Same answer for everyone, so one computation a minute serves all users.
       // Keyed by the current bar, so the first request after a rollover rebuilds the candles.
       const bar = Math.floor(Date.now() / 1000 / barSeconds(tf))
-      return await cache.wrap(`market:risk:v2:${tf}:${bar}:${picks.map((p) => p.mint).join()}`, 60_000, () =>
+      return await cache.wrap(`market:risk:v3:${tf}:${bar}:${picks.map((p) => p.mint).join()}`, 60_000, () =>
         compute(tf, picks),
       )
     } catch (e) {

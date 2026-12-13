@@ -18,6 +18,8 @@ import { Watchers } from './store/watchers.js'
 import { twapRoutes } from './routes/twap.js'
 import { startAlerts } from './alerts/poller.js'
 import { crashRoutes } from './routes/crash.js'
+import { assetRoutes } from './routes/asset.js'
+import { Catalog } from './market/catalog.js'
 import { marketRoutes } from './routes/market.js'
 import { priceRoutes } from './routes/prices.js'
 
@@ -81,9 +83,11 @@ crashRoutes(app, stateDb)
 walletRoutes(app, { rpc, cg, jup, reserves })
 const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
 priceRoutes(app, { cg })
-marketRoutes(app, { cg, cache, reserves })
+const catalog = new Catalog(cg, cache)
+marketRoutes(app, { cg, cache, catalog, reserves })
+assetRoutes(app, { cg, cache, jup })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
-executeRoutes(app, { rpc, jup, cg, cache, activity })
+executeRoutes(app, { rpc, jup, cg, cache, activity, catalog })
 twapRoutes(app, {
   rpc,
   jup,
