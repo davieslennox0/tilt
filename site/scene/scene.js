@@ -55,7 +55,7 @@ function start() {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   gl.setClearColor(BG)
   gl.shadowMap.enabled = true
-  gl.shadowMap.type = THREE.PCFSoftShadowMap
+  gl.shadowMap.type = THREE.PCFShadowMap
   gl.toneMapping = THREE.ACESFilmicToneMapping
   gl.toneMappingExposure = 1.25
 
@@ -72,7 +72,7 @@ function start() {
   key.shadow.radius = 5
   key.shadow.normalBias = 0.04
   scene.add(key)
-  const rim = new THREE.DirectionalLight('#4fb3bf', 2.2)
+  const rim = new THREE.DirectionalLight('#4fb3bf', 1.5)
   rim.position.set(-7, 4, -8)
   scene.add(rim)
 
@@ -83,7 +83,7 @@ function start() {
   for (let i = 0; i < at.count; i++) base[i] = ground(at.getX(i), at.getZ(i))
   plane.setAttribute('hill', new THREE.BufferAttribute(base, 1))
   const hills = { value: 1 }
-  const land = new THREE.MeshStandardMaterial({ color: '#0d2b2e', roughness: 0.9 })
+  const land = new THREE.MeshStandardMaterial({ color: '#0a2427', roughness: 1 })
   land.onBeforeCompile = (s) => {
     s.uniforms.hills = hills
     s.vertexShader = s.vertexShader
@@ -97,7 +97,7 @@ function start() {
         float band = vHill * 7.0;
         float edge = abs(fract(band - 0.5) - 0.5) / max(fwidth(band), 1e-4);
         float line = (1.0 - smoothstep(0.0, 1.3, edge)) * smoothstep(0.05, 0.3, vHill);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.62, 0.64), line * 0.75);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.62, 0.64), line * 0.5);`,
       )
       .replace('#include <normal_fragment_begin>', 'vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));\n#include <normal_fragment_begin>\nnormal = faceN;')
   }
@@ -107,7 +107,7 @@ function start() {
 
   const bodies = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 }),
     N,
   )
   const wicks = new THREE.InstancedMesh(
@@ -150,7 +150,7 @@ function start() {
     camera.aspect = w / h
     // words sit at the lower left; move the scene away from them
     const wide = w > 820
-    camera.setViewOffset(w, h, wide ? -w * 0.17 : 0, wide ? 0 : h * 0.13, w, h)
+    camera.setViewOffset(w, h, wide ? -w * 0.2 : 0, wide ? 0 : h * 0.13, w, h)
     camera.updateProjectionMatrix()
   }
 
