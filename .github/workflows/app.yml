@@ -74,8 +74,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs tilt.apk | tee certs.txt
-          [ "$(grep -c 'certificate SHA-1 digest' certs.txt)" -ge 1 ]
-          ! grep 'certificate SHA-1 digest' certs.txt | grep -v 6e715f954eec0f60169ca1c9ee4934a9e8044914
+          [ "$(grep -oE 'certificate SHA-1 digest: .*' certs.txt | sort -u)" = 'certificate SHA-1 digest: 6e715f954eec0f60169ca1c9ee4934a9e8044914' ]
           "$BT/zipalign" -c -P 16 4 tilt.apk
           "$BT/aapt" dump badging tilt.apk | grep -E '^package|native-code'
       - uses: actions/upload-artifact@v4
