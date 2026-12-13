@@ -17,6 +17,7 @@ Risk tools that cover this are built for desktop traders, not for a phone.
 ## Solution
 
 - **Candle terrain.** Every asset is a live 3D candlestick on a landscape whose height is volatility. Lines join assets that move together. Five time ranges, from 5 minutes to 30 days.
+- **Focus mode.** Tap any candle and the camera flies in: its recent candles run back across the terrain, linked assets stay lit with their correlation, and a panel shows volatility, exit cost at $100, $1k and $10k, and your profit or loss. Buy it or hedge it from there.
 - **Explore without a wallet.** Search Solana tokens and stocks and place any of them on the map.
 - **Honest numbers.** Each holding is valued at what it could be sold for, with the largest order its pool can take at 1% impact or less.
 - **Hedge cards.** An AI copilot suggests up to three trades from anonymised risk metrics. The server checks and re-prices each one, and the model never builds a transaction.
@@ -32,13 +33,14 @@ All calls go through our backend, which rate-limits and caches them. Purposes an
 | `/ping` | API health check |
 | `/key` | Confirms plan and rate limit at boot |
 | `/onchain/networks/solana/tokens/multi/{addresses}` | Token metadata and top pools for wallets, the market map and search results |
-| `/onchain/networks/solana/tokens/{address}/pools` | Finds the deepest pool for each token |
+| `/onchain/networks/solana/tokens/{address}/pools` | Finds the deepest pool for each token, and the cleanest one to price it from |
 | `/onchain/simple/networks/solana/token_price/{addresses}` | Live candle close and holding prices, polled every 15 s |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` | Candles and returns for 5m, 1h and 24h |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Candles and returns for 7d and 30d |
 | `/simple/price` | Aggregated xStock price, compared with the DEX price to detect drift |
 | `/coins/list` | Maps Solana mints to listed coins: search index and xStock registry |
 | `/coins/markets` | Orders the browse list by market cap |
+| `/onchain/wallets/{address}/pnl` | Average buy price and unrealized PnL of the asset in focus |
 
 ## Tech stack
 

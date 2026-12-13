@@ -60,6 +60,10 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | GET | `/market/risk?tf=&add=` | Market map: xStocks, majors and up to 10 added mints |
 | GET | `/market/search?q=` | Find listed Solana assets; empty `q` = browse list |
 | GET | `/prices?mints=` | Live prices for the candles on screen (15 s cache) |
+| GET | `/asset/:mint/history?tf=` | Focus mode: the timeframe's candles (30×1m, 60×1m, 96×15m, 168×1h, 180×4h) |
+| GET | `/asset/:mint/impact` | Focus mode: Jupiter price impact of selling $100, $1k and $10k (60 s cache) |
+| GET | `/wallet/:pubkey/pnl/:mint` | Focus mode: average buy price and unrealized PnL from CoinGecko |
+| POST | `/execute/buy` | Re-quote and build a USDC → asset swap for the wallet to sign |
 | GET | `/wallet/:pubkey/cards?tf=` | Up to 3 hedge cards (cached 120 s) |
 | POST | `/execute/build` | Re-quote and build an instant batch (unsigned v0 txs) |
 | POST | `/execute/report` | Record signatures, check on-chain status |
