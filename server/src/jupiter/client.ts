@@ -18,8 +18,8 @@ export type JupQuote = {
 }
 
 export type Quote = {
-  /** raw input amount */
-  inAmount: bigint
+  /** raw input amount (string: the quote is cached as JSON) */
+  inAmount: string
   /** USD out when selling into USDC (outAmount / 1e6) */
   outUsd: number
   /** |price impact| as a fraction */
@@ -84,7 +84,7 @@ export class Jupiter {
     }
     this.stats.ok++
     return {
-      inAmount: BigInt(body.inAmount),
+      inAmount: body.inAmount,
       outUsd: outputMint === USDC_MINT ? Number(body.outAmount) / 1e6 : (body.outUsdValue ?? 0),
       impact: Math.abs(Number(body.priceImpactPct) || 0),
       route: (body.routePlan ?? []).map((r) => r.swapInfo?.label ?? '?'),

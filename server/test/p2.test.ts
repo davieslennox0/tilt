@@ -212,7 +212,7 @@ describe('liquidity health and safe max order', () => {
     const quote = async (raw: bigint) => {
       const usd = (Number(raw) / 1e6) * price
       const out = cpmmExitUsd(usd, reserve) * 0.997
-      return { inAmount: raw, outUsd: out, impact: 1 - out / usd, route: ['fake'], quotedAt: 0 }
+      return { inAmount: String(raw), outUsd: out, impact: 1 - out / usd, route: ['fake'], quotedAt: 0 }
     }
     const positionRaw = BigInt(50_000 * 1e6) // $100k position
     const r = await searchSafeMax({ quote, positionRaw, decimals, priceUsd: price, reserveUsd: reserve, maxQuotes: 8 })
@@ -222,7 +222,7 @@ describe('liquidity health and safe max order', () => {
     expect(r!.usd).toBeGreaterThan(300) // the fee eats most of the 1% budget, but some size fits
   })
   it('whole position within cap → safe max is the whole position after one quote', async () => {
-    const quote = async (raw: bigint) => ({ inAmount: raw, outUsd: 10, impact: 0.001, route: [], quotedAt: 0 })
+    const quote = async (raw: bigint) => ({ inAmount: String(raw), outUsd: 10, impact: 0.001, route: [], quotedAt: 0 })
     const r = await searchSafeMax({ quote, positionRaw: 10_000_000n, decimals: 6, priceUsd: 1, reserveUsd: 1e9 })
     expect(r).toMatchObject({ units: 10, quotes: 1 })
   })
@@ -243,6 +243,16 @@ describe('xStock drift and market hours', () => {
     expect(d(99.3).flagged).toBe(true)
     expect(d(100.6).drift).toBeCloseTo(0.006, 10)
     expect(computeDrift({ mint: 'm', symbol: 'X', coinId: 'x', dexPriceUsd: 1 }, undefined, true)).toMatchObject({ drift: null, flagged: false, marketClosed: true })
+  })
+})
+
+describe('quote cache', () => {
+  it('a Jupiter quote survives the JSON cache round-trip', async () => {
+    const { TieredCache } = await import('../src/lib/cache.js')
+    const c = new TieredCache(':memory:')
+    const q = { inAmount: '123', outUsd: 1, impact: 0.01, route: ['x'], quotedAt: 1 }
+    expect(await c.wrap('q', 1000, async () => q)).toEqual(q)
+    expect(c.get('q')).toEqual(q)
   })
 })
 
