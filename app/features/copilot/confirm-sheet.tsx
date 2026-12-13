@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import { amount, buildError } from './format'
 import type { Card } from './copilot-types'
@@ -41,7 +42,7 @@ export function ConfirmSheet({
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
       <Pressable style={s.backdrop} onPress={close} />
-      <View style={s.sheet}>
+      <SafeAreaView edges={['bottom']} style={s.sheet}>
         <Text style={s.title}>Confirm swap{b && b.legs.length > 1 ? 's' : ''}</Text>
         <Text style={s.muted}>{card.headline}</Text>
 
@@ -122,7 +123,7 @@ export function ConfirmSheet({
             <Text style={s.link}>Split into smaller swaps over time (TWAP)</Text>
           </Pressable>
         )}
-      </View>
+      </SafeAreaView>
     </Modal>
   )
 }

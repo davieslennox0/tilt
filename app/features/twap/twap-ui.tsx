@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import type { Card } from '@/features/copilot/copilot-types'
 import { Twap, useCancelTwap, useCreateTwap, useSignSlice, useTwaps } from './use-twap'
@@ -32,7 +33,7 @@ export function TwapConfirm({
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={s.sheet}>
+      <SafeAreaView edges={['bottom']} style={s.sheet}>
         <Text style={s.title}>{made ? 'TWAP scheduled' : 'Exit in slices'}</Text>
         <Text style={s.body}>{card.headline}</Text>
         {made ? (
@@ -72,7 +73,7 @@ export function TwapConfirm({
             </Pressable>
           )}
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   )
 }
