@@ -29,7 +29,8 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const j = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(j.error ? `${j.error}${j.errors?.[0] ? `: ${j.errors[0].error}` : ''}` : `HTTP ${res.status}`)
+  if (!res.ok)
+    throw new Error(j.error ? `${j.error}${j.errors?.[0] ? `: ${j.errors[0].error}` : ''}` : `HTTP ${res.status}`)
   return j as T
 }
 
@@ -44,7 +45,8 @@ export function useTwaps(owner: string) {
 function useInvalidate(owner: string) {
   const qc = useQueryClient()
   return () => {
-    for (const k of ['twaps', 'activity', 'risk', 'cards', 'wallet-scan']) qc.invalidateQueries({ queryKey: [k, owner] })
+    for (const k of ['twaps', 'activity', 'risk', 'cards', 'wallet-scan'])
+      qc.invalidateQueries({ queryKey: [k, owner] })
   }
 }
 
@@ -52,7 +54,13 @@ export function useCreateTwap(owner: string, pushToken: string | null) {
   const invalidate = useInvalidate(owner)
   return useMutation({
     mutationFn: (card: Card) =>
-      api<{ twap: Twap }>('/twap/create', { owner, cardId: card.id, headline: card.headline, action: card.action, pushToken: pushToken ?? undefined }),
+      api<{ twap: Twap }>('/twap/create', {
+        owner,
+        cardId: card.id,
+        headline: card.headline,
+        action: card.action,
+        pushToken: pushToken ?? undefined,
+      }),
     onSettled: invalidate,
   })
 }

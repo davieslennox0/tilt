@@ -6,7 +6,12 @@ import Constants from 'expo-constants'
 import { AppConfig } from '@/constants/app-config'
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
 })
 
 /**
@@ -54,7 +59,9 @@ export function usePushRegistration(owner: string | undefined) {
 /** Calls `onOpen` with the notification's data when the user taps a Tilt push. */
 export function useNotificationTaps(onOpen: (data: Record<string, unknown>) => void) {
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => onOpen(r.notification.request.content.data ?? {}))
+    const sub = Notifications.addNotificationResponseReceivedListener((r) =>
+      onOpen(r.notification.request.content.data ?? {}),
+    )
     return () => sub.remove()
   }, [onOpen])
 }

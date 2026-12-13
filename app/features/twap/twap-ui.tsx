@@ -8,7 +8,17 @@ import { Twap, useCancelTwap, useCreateTwap, useSignSlice, useTwaps } from './us
 const mins = (ms: number) => Math.max(0, Math.round(ms / 60_000))
 
 /** Confirm sheet for a TWAP card: the plan is created server-side, slices are signed one by one. */
-export function TwapConfirm({ owner, card, pushToken, onClose }: { owner: string; card: Card | null; pushToken: string | null; onClose: () => void }) {
+export function TwapConfirm({
+  owner,
+  card,
+  pushToken,
+  onClose,
+}: {
+  owner: string
+  card: Card | null
+  pushToken: string | null
+  onClose: () => void
+}) {
   const create = useCreateTwap(owner, pushToken)
   const [made, setMade] = useState<Twap | null>(null)
   useEffect(() => {
@@ -32,8 +42,8 @@ export function TwapConfirm({ owner, card, pushToken, onClose }: { owner: string
           </Text>
         ) : (
           <Text style={s.body}>
-            Selling all at once would cost about {card.est_impact_bps} bps of price impact. Tilt splits it into smaller slices spaced
-            out so the pool can refill. Each slice is re-quoted and you sign it in your wallet.
+            Selling all at once would cost about {card.est_impact_bps} bps of price impact. Tilt splits it into smaller
+            slices spaced out so the pool can refill. Each slice is re-quoted and you sign it in your wallet.
           </Text>
         )}
         {create.error ? <Text style={[s.body, { color: theme.danger }]}>{(create.error as Error).message}</Text> : null}
@@ -54,7 +64,11 @@ export function TwapConfirm({ owner, card, pushToken, onClose }: { owner: string
                 })
               }
             >
-              {create.isPending ? <ActivityIndicator color={theme.bg} /> : <Text style={s.primaryText}>Schedule TWAP</Text>}
+              {create.isPending ? (
+                <ActivityIndicator color={theme.bg} />
+              ) : (
+                <Text style={s.primaryText}>Schedule TWAP</Text>
+              )}
             </Pressable>
           )}
         </View>
@@ -87,7 +101,11 @@ export function TwapRow({ owner, t }: { owner: string; t: Twap }) {
         <View style={[s.fill, { width: `${(t.done / t.slices) * 100}%` }]} />
       </View>
       <Text style={s.muted}>
-        {t.status !== 'active' ? t.status : due ? `Slice ${t.done + 1} is ready` : `Next slice in ${mins(t.nextAt - now)} min`}
+        {t.status !== 'active'
+          ? t.status
+          : due
+            ? `Slice ${t.done + 1} is ready`
+            : `Next slice in ${mins(t.nextAt - now)} min`}
       </Text>
       {sign.error ? <Text style={[s.muted, { color: theme.danger }]}>{(sign.error as Error).message}</Text> : null}
       {t.status === 'active' && (
@@ -95,8 +113,16 @@ export function TwapRow({ owner, t }: { owner: string; t: Twap }) {
           <Pressable style={s.ghost} disabled={cancel.isPending} onPress={() => cancel.mutate(t)}>
             <Text style={s.ghostText}>Cancel plan</Text>
           </Pressable>
-          <Pressable style={[s.primary, !due && { opacity: 0.4 }]} disabled={!due || sign.isPending} onPress={() => sign.mutate(t)}>
-            {sign.isPending ? <ActivityIndicator color={theme.bg} /> : <Text style={s.primaryText}>Sign slice {t.done + 1}</Text>}
+          <Pressable
+            style={[s.primary, !due && { opacity: 0.4 }]}
+            disabled={!due || sign.isPending}
+            onPress={() => sign.mutate(t)}
+          >
+            {sign.isPending ? (
+              <ActivityIndicator color={theme.bg} />
+            ) : (
+              <Text style={s.primaryText}>Sign slice {t.done + 1}</Text>
+            )}
           </Pressable>
         </View>
       )}
@@ -113,7 +139,10 @@ export function TwapBanner({ owner, onOpen }: { owner: string; onOpen: () => voi
   return (
     <Pressable style={[s.banner, due.length > 0 && { borderColor: theme.warn }]} onPress={onOpen}>
       <Text style={[s.bannerText, due.length > 0 && { color: theme.warn }]}>
-        {due.length ? `TWAP slice ready to sign · ${due[0].headline}` : `${active.length} TWAP plan${active.length > 1 ? 's' : ''} running`} ›
+        {due.length
+          ? `TWAP slice ready to sign · ${due[0].headline}`
+          : `${active.length} TWAP plan${active.length > 1 ? 's' : ''} running`}{' '}
+        ›
       </Text>
     </Pressable>
   )
@@ -121,11 +150,26 @@ export function TwapBanner({ owner, onOpen }: { owner: string; onOpen: () => voi
 
 const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { backgroundColor: theme.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: theme.line, padding: 20, gap: 12 },
+  sheet: {
+    backgroundColor: theme.card,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.line,
+    padding: 20,
+    gap: 12,
+  },
   title: { color: theme.text, fontSize: 20, fontWeight: '800' },
   body: { color: theme.muted, fontSize: 13, lineHeight: 19 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  primary: { backgroundColor: theme.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, minWidth: 130, alignItems: 'center' },
+  primary: {
+    backgroundColor: theme.accent,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    minWidth: 130,
+    alignItems: 'center',
+  },
   primaryText: { color: theme.bg, fontWeight: '800' },
   ghost: { borderWidth: 1, borderColor: theme.line, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
   ghostText: { color: theme.text },
@@ -134,6 +178,13 @@ const s = StyleSheet.create({
   muted: { color: theme.muted, fontSize: 12 },
   bar: { height: 6, borderRadius: 3, backgroundColor: theme.line, overflow: 'hidden' },
   fill: { height: 6, backgroundColor: theme.accent },
-  banner: { marginHorizontal: 12, borderWidth: 1, borderColor: theme.line, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
+  banner: {
+    marginHorizontal: 12,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
   bannerText: { color: theme.muted, fontSize: 12, fontWeight: '600' },
 })

@@ -25,7 +25,10 @@ export default function HomeScreen() {
       {!owner ? (
         <ConnectScreen />
       ) : view === 'terrain' ? (
-        <TerrainScreen owner={owner} onShowList={() => setView('list')} onShowActivity={() => (setTab('all'), setView('activity'))}
+        <TerrainScreen
+          owner={owner}
+          onShowList={() => setView('list')}
+          onShowActivity={() => (setTab('all'), setView('activity'))}
           pushToken={pushToken}
         />
       ) : view === 'activity' ? (

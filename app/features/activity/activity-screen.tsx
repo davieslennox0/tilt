@@ -1,5 +1,15 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  FlatList,
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { TwapRow } from '@/features/twap/twap-ui'
 import { useTwaps } from '@/features/twap/use-twap'
 import { useQuery } from '@tanstack/react-query'
@@ -37,7 +47,15 @@ const TABS: { id: ActivityTab; label: string }[] = [
   { id: 'twap', label: 'TWAP' },
 ]
 
-export function ActivityScreen({ owner, onBack, initialTab = 'all' }: { owner: string; onBack: () => void; initialTab?: ActivityTab }) {
+export function ActivityScreen({
+  owner,
+  onBack,
+  initialTab = 'all',
+}: {
+  owner: string
+  onBack: () => void
+  initialTab?: ActivityTab
+}) {
   const q = useActivity(owner)
   const twaps = useTwaps(owner)
   const [tab, setTab] = useState<ActivityTab>(initialTab)
@@ -60,7 +78,9 @@ export function ActivityScreen({ owner, onBack, initialTab = 'all' }: { owner: s
       {tab === 'twap' ? (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
           {(twaps.data ?? []).length === 0 ? (
-            <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>No TWAP plans. Swipe a TWAP card on the terrain to start one.</Text>
+            <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>
+              No TWAP plans. Swipe a TWAP card on the terrain to start one.
+            </Text>
           ) : (
             (twaps.data ?? []).map((t) => <TwapRow key={t.id} owner={owner} t={t} />)
           )}
