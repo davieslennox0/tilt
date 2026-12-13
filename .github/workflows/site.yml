@@ -27,5 +27,6 @@ jobs:
         with:
           name: site
           path: ${{ runner.temp }}/site
+          include-hidden-files: true # .well-known
           if-no-files-found: error
           retention-days: 14
