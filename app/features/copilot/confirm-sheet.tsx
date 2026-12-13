@@ -34,7 +34,9 @@ export function ConfirmSheet({
   const expired = !!b && left <= 0
   const symbols = new Map([...card.legs.sells, ...card.legs.buys].map((l) => [l.mint, l.symbol]))
   const sym = (mint: string) => symbols.get(mint) ?? `${mint.slice(0, 4)}…`
-  const close = () => !send.isPending && onClose()
+  const close = () => {
+    if (!send.isPending) onClose()
+  }
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
