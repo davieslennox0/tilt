@@ -15,6 +15,8 @@ export type Card = {
     buys: { mint: string; symbol: string; weight: number }[]
   }
   projectedVolAnn: { before: number | null; after: number | null }
+  /** set when this is the user's own purchase rather than a hedge */
+  buy?: { mint: string; usd: number }
 }
 
 export type CardsResult = {

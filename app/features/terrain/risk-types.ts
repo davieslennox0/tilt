@@ -9,6 +9,9 @@ export type SafeMax = { usd: number; units: number; source: 'jupiter' | 'cpmm' |
 /** Mirrors server/src/market/candle.ts: one candle for the whole timeframe window. */
 export type Candle = { o: number; h: number; l: number; c: number; bars: number; rollsAt: number }
 
+/** One bar of the focus mode history row (server/src/routes/asset.ts). */
+export type Bar = { t: number; o: number; h: number; l: number; c: number }
+
 export type AssetRisk = {
   candle?: Candle | null
   mint: string

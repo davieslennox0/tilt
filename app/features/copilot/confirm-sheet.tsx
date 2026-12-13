@@ -51,7 +51,7 @@ export function ConfirmSheet({
             <Text style={s.muted}>Getting a fresh quote…</Text>
           </View>
         ) : build.error ? (
-          <Text style={s.danger}>{(build.error as Error).message}</Text>
+          <Text style={s.danger}>{buildError((build.error as Error).message)}</Text>
         ) : b ? (
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
             {b.legs.map((l) => (

@@ -2,7 +2,7 @@
  * Pure terrain math: layout, visual encodings and the Degen ↔ Defensive slider.
  * No React, no three.js: unit-tested in math.test.ts.
  */
-import type { AssetRisk, Candle, RiskResult } from './risk-types'
+import type { AssetRisk, Bar, Candle, RiskResult, Timeframe } from './risk-types'
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600
 export const TETHER_MIN_RHO = 0.5
@@ -120,7 +120,8 @@ export function candleScale(candles: (Candle | null)[]): number {
 }
 
 export type CandleShape = {
-  /** heights above the terrain surface; the low sits on the ground */
+  /** heights above the terrain surface; on the full map the low sits on the ground */
+  low: number
   bodyLow: number
   bodyHigh: number
   top: number
@@ -129,7 +130,7 @@ export type CandleShape = {
 }
 
 export function candleShape(c: Candle | null, scale: number): CandleShape {
-  if (!c) return { bodyLow: 0, bodyHigh: 0.04, top: 0.04, clampedTop: false, clampedBottom: false }
+  if (!c) return { low: 0, bodyLow: 0, bodyHigh: 0.04, top: 0.04, clampedTop: false, clampedBottom: false }
   const raw = (p: number) => (p / c.o - 1) / scale
   const y = (p: number) => Math.min(1, Math.max(-1, raw(p))) * CANDLE_HEIGHT
   const low = y(c.l)
@@ -140,12 +141,71 @@ export function candleShape(c: Candle | null, scale: number): CandleShape {
   const bodyHigh = Math.max(bodyLow + 0.04, b + thin)
   const eps = 1e-9
   return {
+    low: 0,
     bodyLow,
     bodyHigh,
     top: Math.max(bodyHigh, y(c.h) - low),
     clampedTop: raw(c.h) > 1 + eps,
     clampedBottom: raw(c.l) < -1 - eps,
   }
+}
+
+// --- focus mode --------------------------------------------------------------------
+
+/** Candles in the history row. */
+export const ROW_BARS: Record<Timeframe, number> = { '5m': 30, '1h': 60, '24h': 96, '7d': 168, '30d': 180 }
+
+export type Axis = { lo: number; hi: number }
+
+/** Price range shared by the focused candle and its history, so equal heights mean equal prices. */
+export function priceAxis(parts: (Pick<Bar, 'h' | 'l'> | null | undefined)[]): Axis | null {
+  const ok = parts.filter((p): p is Pick<Bar, 'h' | 'l'> => !!p && p.l > 0)
+  if (!ok.length) return null
+  const lo = Math.min(...ok.map((p) => p.l))
+  const hi = Math.max(...ok.map((p) => p.h))
+  const pad = Math.max(0, (lo + hi) / 2000 - (hi - lo)) / 2 // a range under 0.1% isn't blown up to full height
+  return { lo: lo - pad, hi: hi + pad }
+}
+
+export function axisShape(c: Pick<Bar, 'o' | 'h' | 'l' | 'c'>, a: Axis, minBody = 0.04): CandleShape {
+  const y = (p: number) => (Math.min(1, Math.max(0, (p - a.lo) / (a.hi - a.lo))) || 0) * CANDLE_HEIGHT
+  const b0 = y(Math.min(c.o, c.c))
+  const b1 = y(Math.max(c.o, c.c))
+  const thin = Math.max(0, minBody - (b1 - b0)) / 2
+  const bodyLow = Math.max(0, b0 - thin)
+  const bodyHigh = Math.max(bodyLow + minBody, b1 + thin)
+  return {
+    low: Math.min(bodyLow, y(c.l)),
+    bodyLow,
+    bodyHigh,
+    top: Math.max(bodyHigh, y(c.h)),
+    clampedTop: false,
+    clampedBottom: false,
+  }
+}
+
+/** The newest bar follows the live price between refreshes. */
+export function liveBars(bars: Bar[], price: number | null | undefined): Bar[] {
+  const last = bars.at(-1)
+  if (!last || !price || !(price > 0)) return bars
+  return [...bars.slice(0, -1), { ...last, c: price, h: Math.max(last.h, price), l: Math.min(last.l, price) }]
+}
+
+/** Where the history row runs: from just behind the focused candle, across the middle of the map. */
+export type RowPlace = { x: number; z: number; dx: number; dz: number; gap: number; length: number; bars: number }
+
+export function rowPlace(p: { x: number; z: number; width: number }, bars: number): RowPlace {
+  const r = Math.hypot(p.x, p.z)
+  const [dx, dz] = r > 0.6 ? [-p.x / r, -p.z / r] : [0, -1]
+  return { x: p.x, z: p.z, dx, dz, gap: p.width / 2 + 0.15, length: Math.min(6.5, Math.max(4, bars * 0.16)), bars }
+}
+
+/** Camera angle that looks along the row, turned enough to see its side; whichever side is nearer to `from`. */
+export function rowTheta(p: RowPlace, from: number): number {
+  const ahead = Math.atan2(-p.dx, -p.dz)
+  const near = (t: number) => from + Math.atan2(Math.sin(t - from), Math.cos(t - from))
+  const [a, b] = [near(ahead + 0.75), near(ahead - 0.75)]
+  return Math.abs(a - from) <= Math.abs(b - from) ? a : b
 }
 
 /** Body width from portfolio weight (0..1). */
@@ -162,15 +222,22 @@ export type Vec3 = [number, number, number]
 
 /**
  * Closest orbit radius that keeps every point in view from any side, so auto-rotate never crops a candle.
- * `pitch` is degrees above the horizon, `fov` the vertical field of view in degrees.
+ * `pitch` is degrees above the horizon, `fov` the vertical field of view in degrees. With `theta` only that side counts.
  */
-export function fitRadius(points: Vec3[], centreY: number, pitch: number, fov: number, aspect: number): number {
+export function fitRadius(
+  points: Vec3[],
+  centreY: number,
+  pitch: number,
+  fov: number,
+  aspect: number,
+  theta?: number,
+): number {
   const tanY = Math.tan((fov * Math.PI) / 360)
   const tanX = tanY * aspect
   const p = (pitch * Math.PI) / 180
   let r = 0
-  for (let k = 0; k < 24; k++) {
-    const t = (2 * Math.PI * k) / 24
+  const angles = theta == null ? Array.from({ length: 24 }, (_, k) => (2 * Math.PI * k) / 24) : [theta]
+  for (const t of angles) {
     const [st, ct, sp, cp] = [Math.sin(t), Math.cos(t), Math.sin(p), Math.cos(p)]
     for (const [x, y0, z] of points) {
       const y = y0 - centreY
@@ -180,21 +247,44 @@ export function fitRadius(points: Vec3[], centreY: number, pitch: number, fov: n
       r = Math.max(r, Math.abs(right) / (tanX * 0.98) + towards, Math.abs(up) / (tanY * 0.9) + towards)
     }
   }
-  return Math.min(24, Math.max(5, r))
+  return Math.min(24, Math.max(theta == null ? 5 : 3, r))
 }
 
 // --- labels ------------------------------------------------------------------------
 
-export type LabelBox = { i: number; x: number; y: number; text: string }
+export type Rect = { x0: number; y0: number; x1: number; y1: number }
+/** (x, y) is the middle of the text's bottom edge. `must` labels are never dropped. */
+export type LabelBox = { i: number; x: number; y: number; text: string; rho?: boolean; must?: boolean }
 
-/** Greedy: boxes come largest node first; one is dropped if it would overlap a box already placed. */
-export function placeLabels<T extends LabelBox>(boxes: T[], showAll = false): T[] {
-  if (showAll) return boxes
-  const placed: T[] = []
-  const half = (b: T) => b.text.length * 3.6 + 4
-  for (const b of boxes)
-    if (placed.every((p) => Math.abs(p.x - b.x) > half(p) + half(b) || Math.abs(p.y - b.y) > 16)) placed.push(b)
-  return placed
+const LABEL_H = 16
+const NUDGE = 13
+const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+
+export function labelRect(b: LabelBox): Rect {
+  const half = b.text.length * 3.6 + 4
+  return { x0: b.x - half, x1: b.x + half, y0: b.y - LABEL_H, y1: b.y }
+}
+
+/**
+ * Greedy, most important first. A label that would cover a candle body or another label moves up a little,
+ * at most `nudges` times, and is dropped if there is still no room.
+ */
+export function placeLabels<T extends LabelBox>(boxes: T[], bodies: Rect[] = [], nudges = 2): T[] {
+  const out: T[] = []
+  const taken: Rect[] = []
+  for (const b of boxes) {
+    let spot: T | null = null
+    for (let k = 0; k <= nudges && !spot; k++) {
+      const at = { ...b, y: b.y - k * NUDGE }
+      const r = labelRect(at)
+      if (![...taken, ...bodies].some((o) => overlaps(r, o))) spot = at
+    }
+    if (!spot && b.must) spot = b
+    if (!spot) continue
+    out.push(spot)
+    taken.push(labelRect(spot))
+  }
+  return out
 }
 
 // --- tethers -----------------------------------------------------------------------

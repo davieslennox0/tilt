@@ -16,8 +16,19 @@ const FLICK = { distance: 30, velocity: 500 }
  * One hedge card at a time. Tap or swipe right to open the confirm sheet, swipe left to skip.
  * TWAP cards hand off to `onTwap`.
  */
-export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timeframe; onTwap?: (c: Card) => void }) {
-  const cards = useCards(owner, tf)
+export function CopilotStrip({
+  owner,
+  tf,
+  mint,
+  onTwap,
+}: {
+  owner: string
+  tf: Timeframe
+  /** only suggest hedges for this holding */
+  mint?: string
+  onTwap?: (c: Card) => void
+}) {
+  const cards = useCards(owner, tf, mint)
   const [confirming, setConfirming] = useState<Card | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
   const [toast, setToast] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null)

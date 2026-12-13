@@ -19,11 +19,12 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export function useCards(owner: string, tf: Timeframe) {
+/** With `mint`, one card about that holding only. */
+export function useCards(owner: string, tf: Timeframe, mint?: string) {
   return useQuery({
-    queryKey: ['cards', owner, tf],
+    queryKey: ['cards', owner, tf, mint ?? null],
     staleTime: 60_000,
-    queryFn: () => api<CardsResult>(`/wallet/${owner}/cards?tf=${tf}`),
+    queryFn: () => api<CardsResult>(`/wallet/${owner}/cards?tf=${tf}${mint ? `&mint=${mint}` : ''}`),
   })
 }
 
@@ -43,9 +44,11 @@ export function useBuild(owner: string, card: Card) {
     retry: false,
     queryFn: async (): Promise<SignableBuild> => {
       const asked = Date.now()
-      const b = await api<BuildResult>('/execute/build', {
+      const b = await api<BuildResult>(card.buy ? '/execute/buy' : '/execute/build', {
         method: 'POST',
-        body: JSON.stringify({ owner, cardId: card.id, mode: 'instant', action: card.action }),
+        body: JSON.stringify(
+          card.buy ? { owner, ...card.buy } : { owner, cardId: card.id, mode: 'instant', action: card.action },
+        ),
       })
       // the answer's travel time counts against the quote
       const travel = Math.min(Date.now() - asked, 3_000)
@@ -72,6 +75,7 @@ export function useSendBuild(owner: string) {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['risk', owner] })
       qc.invalidateQueries({ queryKey: ['cards', owner] })
+      qc.invalidateQueries({ queryKey: ['pnl', owner] })
       qc.invalidateQueries({ queryKey: ['activity', owner] })
       qc.invalidateQueries({ queryKey: ['wallet-scan', owner] })
     },

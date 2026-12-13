@@ -20,7 +20,7 @@ export function LabelLayer({ sink }: { sink: LabelSink }) {
         <Text
           key={l.i}
           numberOfLines={1}
-          style={[s.label, { transform: [{ translateX: l.x - 40 }, { translateY: l.y - 16 }] }]}
+          style={[s.label, l.rho && s.rho, { transform: [{ translateX: l.x - 40 }, { translateY: l.y - 16 }] }]}
         >
           {l.text}
         </Text>
@@ -30,6 +30,7 @@ export function LabelLayer({ sink }: { sink: LabelSink }) {
 }
 
 const s = StyleSheet.create({
+  rho: { color: theme.accent, fontSize: 12 },
   label: {
     position: 'absolute',
     left: 0,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  axisShape,
   CANDLE_HEIGHT,
   candleColor,
   candleScale,
@@ -9,8 +10,13 @@ import {
   elevation,
   fitRadius,
   FLAT,
+  labelRect,
+  liveBars,
   liveCandle,
   placeLabels,
+  priceAxis,
+  rowPlace,
+  rowTheta,
   UP,
   widthFromLiquidity,
   layout,
@@ -188,13 +194,56 @@ describe('camera and labels', () => {
       ),
     ).toBeGreaterThan(a)
   })
-  it('drops a label that overlaps a larger one, unless all are shown', () => {
+  it('moves a label that overlaps a more important one, and drops it when there is no room', () => {
     const b = [
       { i: 0, x: 100, y: 50, text: 'SOL' },
       { i: 1, x: 110, y: 55, text: 'WETH' },
       { i: 2, x: 200, y: 50, text: 'JUP' },
     ]
-    expect(placeLabels(b).map((l) => l.i)).toEqual([0, 2])
-    expect(placeLabels(b, true)).toHaveLength(3)
+    expect(placeLabels(b, [], 0).map((l) => l.i)).toEqual([0, 2])
+    const moved = placeLabels(b, [], 3)
+    expect(moved.map((l) => l.i)).toEqual([0, 1, 2])
+    expect(labelRect(moved[1]).y1).toBeLessThanOrEqual(labelRect(moved[0]).y0)
+  })
+  it('keeps labels off candle bodies, except the one that must show', () => {
+    const body = { x0: 80, x1: 120, y0: 30, y1: 90 }
+    const on = { i: 0, x: 100, y: 45, text: 'BONK' }
+    expect(placeLabels([on], [body], 0)).toEqual([])
+    expect(placeLabels([on], [body], 2)[0].y).toBeLessThanOrEqual(30)
+    expect(placeLabels([{ ...on, must: true }], [{ ...body, y0: -500 }], 2)).toHaveLength(1)
+  })
+})
+
+describe('focus mode', () => {
+  const bar = (o: number, h: number, l: number, c: number) => ({ t: 0, o, h, l, c })
+  it('gives the candle and its history one price axis', () => {
+    const a = priceAxis([bar(100, 110, 95, 105), bar(105, 115, 100, 112), null])!
+    expect(a).toEqual({ lo: 95, hi: 115 })
+    const s = axisShape(bar(100, 110, 95, 105), a)
+    expect(s.low).toBe(0)
+    expect(s.bodyLow).toBeCloseTo(CANDLE_HEIGHT * 0.25, 10)
+    expect(s.bodyHigh).toBeCloseTo(CANDLE_HEIGHT * 0.5, 10)
+    expect(axisShape(bar(105, 115, 100, 112), a).top).toBeCloseTo(CANDLE_HEIGHT, 10)
+    expect(priceAxis([])).toBeNull()
+  })
+  it('does not stretch a flat price to full height', () => {
+    const a = priceAxis([bar(100, 100, 100, 100)])!
+    expect(a.hi - a.lo).toBeCloseTo(0.1, 10)
+    const s = axisShape(bar(100, 100, 100, 100), a)
+    expect(s.bodyHigh - s.bodyLow).toBeGreaterThanOrEqual(0.04 - 1e-12)
+  })
+  it('moves only the newest bar with the live price', () => {
+    const b = liveBars([bar(1, 2, 1, 2), bar(2, 3, 2, 2)], 4)
+    expect(b[0]).toEqual(bar(1, 2, 1, 2))
+    expect(b[1]).toMatchObject({ o: 2, h: 4, l: 2, c: 4 })
+    expect(liveBars([], 4)).toEqual([])
+  })
+  it('runs the row across the map and looks along it from the near side', () => {
+    const p = rowPlace({ x: 3, z: 0, width: 0.5 }, 96)
+    expect([p.dx, p.dz]).toEqual([-1, -0])
+    const t = rowTheta(p, 0.6)
+    // the camera stands on the focused candle's side of the map
+    expect(Math.sin(t)).toBeGreaterThan(0.5)
+    expect(Math.abs(t - 0.6)).toBeLessThanOrEqual(Math.PI)
   })
 })
