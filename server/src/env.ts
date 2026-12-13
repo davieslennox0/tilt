@@ -12,6 +12,10 @@ const Env = z.object({
   CACHE_MEM_MB: z.coerce.number().positive().default(16),
   CACHE_DB_MAX_MB: z.coerce.number().positive().default(64),
   CORS_ORIGINS: z.string().default(''),
+  JUP_BASE: z.string().url().default('https://api.jup.ag/swap/v2'),
+  JUP_API_KEY: z.string().optional(),
+  /** keyless Jupiter is ~0.5 req/s; raise with a key */
+  JUP_RPM: z.coerce.number().int().positive().default(25),
 })
 
 export type Env = z.infer<typeof Env>

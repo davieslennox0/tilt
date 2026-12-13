@@ -3,6 +3,14 @@ import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { CgToken, deepestIncluded, deepestPool, PoolSummary, tokenPrices, tokensMulti } from '../coingecko/onchain.js'
 import { isPubkey, RawHolding, SolanaRpc } from '../solana/rpc.js'
 import { cpmmExitUsd, isDust, isIlliquid } from '../portfolio/valuation.js'
+import type { Jupiter } from '../jupiter/client.js'
+import type { ReserveHistory } from '../store/reserves.js'
+
+/** Top holdings by quoted value that get a live Jupiter exit quote instead of the CPMM estimate. */
+export const JUPITER_EXIT_TOP_N = 10
+export const JUPITER_EXIT_BUDGET_MS = 6_000
+
+export type ScanDeps = { rpc: SolanaRpc; cg: CoinGecko; jup?: Jupiter; reserves?: ReserveHistory }
 
 /** Only this many holdings (by value) get a full /pools lookup; the terrain shows at most 25 nodes. */
 export const POOL_LOOKUP_TOP_N = 25
@@ -16,12 +24,16 @@ export type Holding = {
   image: string | null
   decimals: number
   amount: number
+  /** raw base units (string to keep precision) */
+  rawAmount: string
   priceUsd: number
   /** V = amount × price, as CoinGecko quotes it */
   quotedUsd: number
   /** liquidation-adjusted value: CPMM estimate against the deepest pool, or a live Jupiter quote. Weights and terrain use this. */
   exitUsd: number
   exitSource: 'cpmm' | 'jupiter' | 'none'
+  /** |price impact| of the Jupiter full-exit quote, when exitSource is jupiter */
+  exitImpact?: number
   /** exitUsd < 0.9 × quotedUsd */
   illiquid: boolean
   /** dark, exitUsd < $1, or deepest reserve < $5k: grouped into "Other / dust" */
@@ -66,6 +78,7 @@ export function buildHoldings(
       image: t?.image_url && t.image_url !== 'missing.png' ? t.image_url : null,
       decimals: h.decimals,
       amount: h.uiAmount,
+      rawAmount: h.raw,
       priceUsd,
       quotedUsd: h.uiAmount * priceUsd,
       exitUsd: 0,
@@ -126,7 +139,8 @@ export function summarize(owner: string, all: Holding[]): ScanResult {
   }
 }
 
-export async function scanWallet(owner: string, rpc: SolanaRpc, cg: CoinGecko): Promise<ScanResult> {
+export async function scanWallet(owner: string, deps: ScanDeps): Promise<ScanResult> {
+  const { rpc, cg } = deps
   const raw = await rpc.holdings(owner)
   const mints = raw.map((h) => h.mint)
   const [{ tokens: meta, pools: included }, prices] = await Promise.all([tokensMulti(cg, mints), tokenPrices(cg, mints)])
@@ -148,15 +162,46 @@ export async function scanWallet(owner: string, rpc: SolanaRpc, cg: CoinGecko): 
     }),
   )
 
-  return summarize(owner, buildHoldings(raw, meta, prices, pools))
+  const rows = buildHoldings(raw, meta, prices, pools)
+  for (const r of rows) if (r.pool) deps.reserves?.record(r.pool.address, r.pool.reserveUsd)
+  if (deps.jup) await applyJupiterExits(rows, deps.jup)
+  return summarize(owner, rows)
 }
 
-export function walletRoutes(app: FastifyInstance, deps: { rpc: SolanaRpc; cg: CoinGecko }) {
+/**
+ * Replace the CPMM exit estimate with a live Jupiter quote (sell 100% → USDC) for the
+ * top holdings by quoted value. Quotes that miss the time budget keep running and
+ * land in the 60 s cache for the next request. SOL sells native-SOL balance as wSOL.
+ */
+export async function applyJupiterExits(rows: Holding[], jup: Jupiter, budgetMs = JUPITER_EXIT_BUDGET_MS) {
+  const top = rows
+    .filter((r) => !r.dark && r.pool && r.quotedUsd > 0 && r.mint !== USDC)
+    .sort((a, b) => b.quotedUsd - a.quotedUsd)
+    .slice(0, JUPITER_EXIT_TOP_N)
+  const timeout = new Promise<'timeout'>((res) => setTimeout(() => res('timeout'), budgetMs).unref())
+  await Promise.all(
+    top.map(async (r) => {
+      const q = await Promise.race([jup.quote(r.mint, BigInt(r.rawAmount)).catch(() => null), timeout])
+      if (q && q !== 'timeout') {
+        r.exitUsd = Math.min(q.outUsd, r.quotedUsd * 1.02)
+        r.exitSource = 'jupiter'
+        r.exitImpact = q.impact
+        finalize(r)
+      }
+    }),
+  )
+  for (const r of rows) if (r.mint === USDC && !r.dark) ((r.exitUsd = r.quotedUsd), (r.exitSource = 'jupiter'), finalize(r))
+  reweigh(rows)
+}
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+
+export function walletRoutes(app: FastifyInstance, deps: ScanDeps) {
   app.get<{ Params: { pubkey: string } }>('/wallet/:pubkey/scan', async (req, reply) => {
     const { pubkey } = req.params
     if (!isPubkey(pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
     try {
-      return await scanWallet(pubkey, deps.rpc, deps.cg)
+      return await scanWallet(pubkey, deps)
     } catch (e) {
       if (e instanceof CoinGeckoError) {
         req.log.error({ endpoint: e.endpoint, status: e.status, gated: e.gated }, e.message)

@@ -5,6 +5,10 @@ import { TieredCache } from "./lib/cache.js";
 import { CoinGecko } from "./coingecko/client.js";
 import { SolanaRpc } from "./solana/rpc.js";
 import { walletRoutes } from "./routes/wallet.js";
+import { riskRoutes } from "./routes/risk.js";
+import { Jupiter } from "./jupiter/client.js";
+import { ReserveHistory } from "./store/reserves.js";
+import Database from "better-sqlite3";
 
 const env = loadEnv();
 const app = Fastify({ logger: { level: "info" }, trustProxy: true });
@@ -19,6 +23,10 @@ const cg = new CoinGecko({
   cache,
 });
 const rpc = new SolanaRpc(env.RPC_URL);
+const jup = new Jupiter({ base: env.JUP_BASE, apiKey: env.JUP_API_KEY || undefined, rpm: env.JUP_RPM, cache });
+const stateDb = new Database(env.DB_PATH);
+stateDb.pragma("journal_mode = WAL");
+const reserves = new ReserveHistory(stateDb);
 
 await app.register(cors, {
   origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(",") : false,
@@ -48,10 +56,12 @@ app.get("/health", async () => {
       endpoints: cg.status,
     },
     cache: { hits: cache.hits, misses: cache.misses },
+    jupiter: { ...jup.stats, queued: jup.bucket.pending, keyed: !!env.JUP_API_KEY },
   };
 });
 
-walletRoutes(app, { rpc, cg });
+walletRoutes(app, { rpc, cg, jup, reserves });
+riskRoutes(app, { rpc, cg, jup, reserves, cache });
 
 try {
   plan = await cg.get<KeyInfo>("key", "/key");
@@ -70,6 +80,7 @@ try {
 const close = async () => {
   await app.close();
   cache.close();
+  stateDb.close();
   process.exit(0);
 };
 process.on("SIGINT", close);
