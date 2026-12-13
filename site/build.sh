@@ -17,7 +17,7 @@ apk, store = os.environ.get('APK_URL', ''), os.environ.get('STORE_URL', '')
 if store:
     cta = f'<a class="btn primary" href="{html.escape(store)}">Get it on the Solana dApp Store</a>'
 elif apk:
-    cta = f'<a class="btn primary" href="{html.escape(apk)}">Download for Android (APK)</a>'
+    cta = f'<a class="btn primary" href="{html.escape(apk)}">Download for Android</a>'
 else:
     cta = '<span class="btn primary" style="opacity:.75">Coming soon to the Solana dApp Store</span>'
 shots = sorted(glob.glob('src/shots/*.png'))
