@@ -33,7 +33,7 @@ export function rankMatches(index: Listed[], query: string, limit: number, popul
     const name = x.name.toLowerCase()
     if (sym === q || sym === `${q}x`) return 1
     // "apple" should find Apple's stock before a joke coin with that ticker
-    if (x.kind === 'xstock' && name.startsWith(q)) return 1
+    if (q.length > 2 && x.kind === 'xstock' && name.startsWith(q)) return 1
     if (name === q) return 2
     if (sym.startsWith(q)) return 3
     if (name.startsWith(q)) return 4
