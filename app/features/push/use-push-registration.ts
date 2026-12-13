@@ -1,18 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
-import * as Notifications from 'expo-notifications'
 import * as Device from 'expo-device'
 import Constants from 'expo-constants'
 import { AppConfig } from '@/constants/app-config'
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-})
+/**
+ * Android push needs Firebase (google-services.json), which this build doesn't have yet.
+ * Until `extra.pushEnabled` is true in app.json, expo-notifications is never even loaded.
+ */
+const PUSH_ENABLED = Constants.expoConfig?.extra?.pushEnabled === true
+
+function loadNotifications() {
+  const Notifications = require('expo-notifications') as typeof import('expo-notifications')
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  })
+  return Notifications
+}
 
 /**
  * Ask for notification permission, get the Expo push token and register it for this
@@ -21,10 +30,11 @@ Notifications.setNotificationHandler({
 export function usePushRegistration(owner: string | undefined) {
   const [token, setToken] = useState<string | null>(null)
   useEffect(() => {
-    if (!owner || !Device.isDevice) return
+    if (!PUSH_ENABLED || !owner || !Device.isDevice) return
     let cancelled = false
     ;(async () => {
       try {
+        const Notifications = loadNotifications()
         if (Platform.OS === 'android') {
           await Notifications.setNotificationChannelAsync('default', {
             name: 'Tilt alerts',
@@ -59,9 +69,14 @@ export function usePushRegistration(owner: string | undefined) {
 /** Calls `onOpen` with the notification's data when the user taps a Tilt push. */
 export function useNotificationTaps(onOpen: (data: Record<string, unknown>) => void) {
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((r) =>
-      onOpen(r.notification.request.content.data ?? {}),
-    )
-    return () => sub.remove()
+    if (!PUSH_ENABLED) return
+    try {
+      const sub = loadNotifications().addNotificationResponseReceivedListener((r) =>
+        onOpen(r.notification.request.content.data ?? {}),
+      )
+      return () => sub.remove()
+    } catch {
+      // push is optional
+    }
   }, [onOpen])
 }

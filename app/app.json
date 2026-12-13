@@ -71,7 +71,8 @@
       },
       "eas": {
         "projectId": "3a7e1d2c-b5ec-4a53-b510-73a87ab530bd"
-      }
+      },
+      "pushEnabled": false
     },
     "owner": "davieslennox0"
   }

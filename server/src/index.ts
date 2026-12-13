@@ -17,6 +17,7 @@ import { TwapStore } from './store/twap.js'
 import { Watchers } from './store/watchers.js'
 import { twapRoutes } from './routes/twap.js'
 import { startAlerts } from './alerts/poller.js'
+import { crashRoutes } from './routes/crash.js'
 
 const env = loadEnv()
 const app = Fastify({ logger: { level: 'info' }, trustProxy: true })
@@ -74,6 +75,7 @@ app.get('/health', async () => {
   }
 })
 
+crashRoutes(app, stateDb)
 walletRoutes(app, { rpc, cg, jup, reserves })
 const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
