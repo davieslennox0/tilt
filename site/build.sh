@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the static Tilt site from site/src into $OUT (default /var/www/tilt).
 #   CONTACT_EMAIL  support address shown on every page (required before dApp Store submission)
-#   APK_URL        direct APK download, until the dApp Store listing is live
+#   APK_URL        direct APK download, e.g. /tilt.apk (served from /var/www/tilt-files, outside $OUT)
 #   STORE_URL      Solana dApp Store listing URL
 # Screenshots: drop PNGs into site/src/shots/ (01.png, 02.png, ...).
 set -euo pipefail

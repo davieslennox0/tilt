@@ -9,27 +9,43 @@ Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex
 1. **Connect** a wallet over Mobile Wallet Adapter; the backend scans native SOL, SPL and Token-2022 balances.
 2. **Value** every holding at what it would actually fetch: a CPMM exit estimate from pool depth, replaced by a live Jupiter quote for the 10 largest positions. Dust and dark tokens are bucketed out.
 3. **Measure risk** over 5m / 1h / 24h / 7d / 30d windows from CoinGecko on-chain OHLCV: log-return correlation and covariance, beta to SOL, HHI concentration, liquidity health 0-100, safe max order (≤1% impact, binary-searched with Jupiter), and xStock drift vs. the aggregated price.
-4. **Render** it as a 3D terrain: elevation = volatility, size = weight, colour = liquidity health, pulse = volume momentum, tethers where |ρ| > 0.5. The Degen ↔ Defensive arc re-weights on-device from the cached covariance and flattens the terrain.
+4. **Render** it as a 3D terrain of candlesticks: each asset is one candle for the chosen window (open, high, low from CoinGecko OHLCV, close = live price, polled every 15 s) on one shared % scale. Ground height = volatility, body width = portfolio weight or pool depth, lines between candle tops where |ρ| > 0.5, amber dot = US market closed. The Degen ↔ Defensive arc re-weights on-device from the cached covariance.
+   - **Market map** works without a wallet: liquid xStocks and majors, plus up to 10 assets you add through **search** (any CoinGecko-listed Solana token with ≥ $25k of pool depth).
 5. **Copilot** (Cerebras `gpt-oss-120b`, strict JSON schema) proposes up to 3 hedge cards from an anonymised metric summary. The server validates and re-prices every card; the model never builds a transaction.
-6. **Swipe to execute**: instant batches are re-quoted and built from Jupiter `/build`, simulated, and signed + sent by the wallet in one MWA session. Thin exits become an app-driven TWAP with push reminders.
+6. **Swipe to review**: a confirm sheet shows each leg (amounts, minimum received, impact, slippage, route) with a countdown. Confirming signs exactly that build in one MWA session; an expired quote must be refreshed first. Thin exits become an app-driven TWAP with push reminders.
 7. **Alerts**: every 60 s, watched wallets are checked for >30% pool-liquidity drops in 1h and xStock drift > 0.5%.
 
 ## Architecture
 
-```
- Seeker phone (Expo / React Native)                         VPS (pm2 + Caddy)
- ┌───────────────────────────────────┐   HTTPS     ┌──────────────────────────────────────────┐
- │ Connect ─ MWA (wallet signs/sends) │ ─────────▶ │ api.pitchook.xyz  Fastify "tilt-api"      │
- │ Terrain (R3F, instanced meshes)   │            │  ├─ scan / risk / cards / execute / twap  │
- │ Copilot strip (swipe)             │ ◀───────── │  ├─ token buckets + tiered cache          │
- │ Activity · Alerts · TWAP          │  Expo push │  │   (LRU in memory → SQLite, size-capped) │
- └───────────────────────────────────┘            │  ├─ SQLite: reserves, activity, twaps,    │
-             │ signed txs                         │  │   watchers                              │
-             ▼                                    │  └─ 60 s alert poller · 30 s TWAP ticker   │
-       Solana mainnet ◀── simulate / statuses ─── └──────┬──────────┬──────────┬──────────┬───┘
-                                                         ▼          ▼          ▼          ▼
-                                                   CoinGecko    Jupiter    Cerebras   Solana RPC
-                                                   Pro API      Swap v2    (copilot)
+```mermaid
+flowchart LR
+  subgraph phone["Seeker / Android (Expo, React Native)"]
+    terrain["3D candle terrain<br/>react-three-fiber"]
+    search["Asset search"]
+    cards["Hedge cards + confirm sheet"]
+    activity["Activity, alerts, TWAP"]
+    wallet["Wallet app<br/>(Mobile Wallet Adapter)"]
+  end
+  subgraph vps["Backend (Fastify, pm2 + Caddy)"]
+    api["REST API"]
+    cache["Rate limiter + cache<br/>memory, then SQLite"]
+    jobs["Alert poller 60 s<br/>TWAP ticker 30 s"]
+    db[("SQLite<br/>reserves, activity,<br/>TWAPs, watchers")]
+  end
+  cg["CoinGecko Pro API"]
+  jup["Jupiter Swap"]
+  llm["Cerebras LLM"]
+  rpc["Solana RPC"]
+  terrain & search & cards & activity <-->|HTTPS| api
+  api --> cache --> cg
+  api --> jup
+  api -->|"anonymised metrics only"| llm
+  api -->|"balances, simulate, status"| rpc
+  api <--> db
+  jobs <--> db
+  jobs --> cache
+  cards -->|"unsigned transactions"| wallet
+  wallet -->|"signs and sends"| chain["Solana mainnet"]
 ```
 
 The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives in `server/.env`.
@@ -41,6 +57,9 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | GET | `/health` | Upstream status, cache, Jupiter, LLM and alert stats |
 | GET | `/wallet/:pubkey/scan` | Holdings with quoted vs exit value, illiquid and dust flags |
 | GET | `/wallet/:pubkey/risk?tf=` | Terrain data: per-asset risk, ρ/cov matrix, portfolio beta/vol/HHI, xStock drift |
+| GET | `/market/risk?tf=&add=` | Market map: xStocks, majors and up to 10 added mints |
+| GET | `/market/search?q=` | Find listed Solana assets; empty `q` = browse list |
+| GET | `/prices?mints=` | Live prices for the candles on screen (15 s cache) |
 | GET | `/wallet/:pubkey/cards?tf=` | Up to 3 hedge cards (cached 120 s) |
 | POST | `/execute/build` | Re-quote and build an instant batch (unsigned v0 txs) |
 | POST | `/execute/report` | Record signatures, check on-chain status |

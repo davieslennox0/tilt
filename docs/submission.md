@@ -1,0 +1,56 @@
+# Tilt: Long Tail Hackathon submission (draft)
+
+**Track:** Seeker Mobile Apps
+
+**One-liner:** Tilt turns your Solana portfolio and the wider market into a live 3D risk landscape, and lets you hedge with one swipe.
+
+## Problem
+
+Wallets show a price and a balance. They don't show what matters when you hold long-tail tokens:
+
+- **Quoted value isn't exit value.** A large bag in a thin pool can't be sold for the number on screen.
+- **Positions aren't independent.** Five tokens that fall together are one bet, and nothing in a wallet says so.
+- **Tokenized stocks trade around the clock.** When the US market is closed, an xStock's onchain price can drift from its reference price.
+
+Risk tools that cover this are built for desktop traders, not for a phone.
+
+## Solution
+
+- **Candle terrain.** Every asset is a live 3D candlestick on a landscape whose height is volatility. Lines join assets that move together. Five time ranges, from 5 minutes to 30 days.
+- **Explore without a wallet.** Search Solana tokens and stocks and place any of them on the map.
+- **Honest numbers.** Each holding is valued at what it could be sold for, with the largest order its pool can take at 1% impact or less.
+- **Hedge cards.** An AI copilot suggests up to three trades from anonymised risk metrics. The server checks and re-prices each one, and the model never builds a transaction.
+- **Review, then sign.** Swipe right to see amounts, minimum received, impact, slippage and route. The user approves in their own wallet; Tilt never holds keys or funds.
+- **Large exits in slices.** Orders too big for the pool become a TWAP whose slices are each re-quoted and signed.
+
+## CoinGecko endpoints used
+
+All calls go through our backend, which rate-limits and caches them. Purposes and cache times are in `docs/coingecko-endpoints.md`.
+
+| Endpoint | What Tilt uses it for |
+|---|---|
+| `/ping` | API health check |
+| `/key` | Confirms plan and rate limit at boot |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Token metadata and top pools for wallets, the market map and search results |
+| `/onchain/networks/solana/tokens/{address}/pools` | Finds the deepest pool for each token |
+| `/onchain/simple/networks/solana/token_price/{addresses}` | Live candle close and holding prices, polled every 15 s |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/minute` | Candles and returns for 5m, 1h and 24h |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Candles and returns for 7d and 30d |
+| `/simple/price` | Aggregated xStock price, compared with the DEX price to detect drift |
+| `/coins/list` | Maps Solana mints to listed coins: search index and xStock registry |
+| `/coins/markets` | Orders the browse list by market cap |
+
+## Tech stack
+
+- **App:** Expo SDK 58, React Native, react-three-fiber and three.js, Reanimated, TanStack Query, Solana Mobile Wallet Adapter
+- **Backend:** Node.js, TypeScript, Fastify, SQLite
+- **Data and execution:** CoinGecko Pro API (including GeckoTerminal onchain data), Jupiter Swap API, Solana RPC
+- **Copilot:** Cerebras-hosted `gpt-oss-120b` with a strict JSON schema
+
+## Links
+
+- APK: https://pitchook.xyz/tilt.apk
+- Site: https://pitchook.xyz
+- Repo: https://github.com/davieslennox0/tilt _(currently private: make it public or give the judges access)_
+- Demo video: _to be added_
+- Contact: davieslennox0@gmail.com

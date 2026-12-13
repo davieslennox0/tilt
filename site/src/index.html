@@ -47,17 +47,20 @@
         </g>
         <circle cx="150" cy="240" r="120" fill="url(#g1)"/>
         <g stroke="#4ade80" stroke-opacity=".5">
-          <line x1="110" y1="230" x2="190" y2="200" stroke-width="3"/>
-          <line x1="110" y1="230" x2="160" y2="300" stroke-width="1.5"/>
-          <line x1="190" y1="200" x2="230" y2="280" stroke-width="1"/>
+          <line x1="110" y1="178" x2="190" y2="150" stroke-width="2.5"/>
+          <line x1="110" y1="178" x2="160" y2="256" stroke-width="1.5"/>
+          <line x1="190" y1="150" x2="230" y2="236" stroke-width="1"/>
         </g>
-        <circle cx="110" cy="230" r="26" fill="#4ade80"/>
-        <circle cx="190" cy="200" r="18" fill="#86efac"/>
-        <circle cx="160" cy="300" r="14" fill="#facc15"/>
-        <circle cx="230" cy="280" r="30" fill="url(#g2)"/><circle cx="230" cy="280" r="11" fill="#f5a524"/>
-        <circle cx="70" cy="310" r="9" fill="#f87171"/>
-        <g font-size="9" fill="#0b0d10" font-weight="700" text-anchor="middle">
-          <text x="110" y="233">SOL</text><text x="190" y="203">BTC</text><text x="160" y="303">NVDAx</text>
+        <g>
+          <rect x="108.5" y="178" width="3" height="84" fill="#22C55E"/><rect x="95.0" y="196" width="30" height="54" rx="2" fill="#22C55E"/>
+          <rect x="188.5" y="150" width="3" height="86" fill="#22C55E"/><rect x="178.0" y="176" width="24" height="50" rx="2" fill="#22C55E"/>
+          <rect x="158.5" y="256" width="3" height="70" fill="#EF4444"/><rect x="150.0" y="270" width="20" height="42" rx="2" fill="#EF4444"/>
+          <rect x="228.5" y="236" width="3" height="70" fill="#22C55E"/><rect x="221.0" y="262" width="18" height="34" rx="2" fill="#22C55E"/>
+          <rect x="68.5" y="278" width="3" height="56" fill="#EF4444"/><rect x="63.0" y="290" width="14" height="36" rx="2" fill="#EF4444"/>
+          <circle cx="176" cy="264" r="3.5" fill="#f5a524"/>
+        </g>
+        <g font-size="9" fill="#eef1f5" font-weight="700" text-anchor="middle">
+          <text x="110" y="172">SOL</text><text x="190" y="144">BTC</text><text x="152" y="250">NVDAx</text><text x="230" y="230">JUP</text><text x="70" y="272">WIF</text>
         </g>
         <rect x="16" y="458" width="268" height="112" rx="16" fill="#14171c" stroke="#262b33"/>
         <text x="32" y="484" fill="#eef1f5" font-size="12" font-weight="700">Trim the meme cluster</text>
@@ -75,11 +78,12 @@
   <section>
     <h2>What Tilt shows you</h2>
     <div class="grid">
-      <div class="card"><h3>Risk terrain</h3><p>Each holding is a node. Height is volatility, size is weight, colour is liquidity health, and tethers show which tokens move together. Switch between 5m, 1h, 24h, 7d and 30d.</p></div>
+      <div class="card"><h3>Risk terrain</h3><p>Each asset is a live 3D candlestick: green up, red down, with its high and low. The ground rises with volatility, and lines show which tokens move together. Switch between 5m, 1h, 24h, 7d and 30d.</p></div>
       <div class="card"><h3>Exit value, not just price</h3><p>Tilt prices every position at what you could actually sell it for, using the depth of its deepest pool and live Jupiter quotes. A big bag in a thin pool shows its real value.</p></div>
       <div class="card"><h3>Correlation &amp; concentration</h3><p>A correlation matrix across your holdings, BTC and SOL, plus portfolio beta to SOL and a concentration score, so hidden clusters stand out.</p></div>
       <div class="card"><h3>xStock drift</h3><p>For tokenized equities, Tilt compares the onchain pool price with the aggregated market price and flags drift, including when US markets are closed.</p></div>
       <div class="card"><h3>Hedge cards</h3><p>An AI copilot proposes one to three concrete hedges with estimated impact and volatility reduction. Swipe right to review, left to dismiss.</p></div>
+      <div class="card"><h3>Search any asset</h3><p>Browse Solana tokens and stocks or type a name, and put any of them on the terrain. No wallet needed to look around.</p></div>
       <div class="card"><h3>Execution that respects liquidity</h3><p>Normal exits go through Jupiter in one wallet prompt. Exits too large for the pool are split into a TWAP so you don't move the market against yourself.</p></div>
     </div>
   </section>
