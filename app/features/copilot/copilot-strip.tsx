@@ -156,7 +156,7 @@ export function CopilotStrip({ owner, tf, onTwap }: { owner: string; tf: Timefra
 const s = StyleSheet.create({
   wrap: { marginHorizontal: 12, minHeight: 150, justifyContent: 'center' },
   center: { alignItems: 'center', gap: 6 },
-  under: { ...StyleSheet.absoluteFillObject, bottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18 },
+  under: { ...StyleSheet.absoluteFill, bottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18 },
   underText: { fontSize: 14, fontWeight: '800', letterSpacing: 1 },
   card: { backgroundColor: theme.card, borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 14, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -169,5 +169,5 @@ const s = StyleSheet.create({
   hint: { color: theme.muted, fontSize: 11, textAlign: 'center', marginTop: 4 },
   toast: { color: theme.accent, fontSize: 12, textAlign: 'center', marginTop: 4 },
   link: { color: theme.accent, fontSize: 12, fontWeight: '600' },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20,23,28,0.92)', borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(20,23,28,0.92)', borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
 })
