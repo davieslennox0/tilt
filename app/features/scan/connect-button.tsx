@@ -23,6 +23,7 @@ export function ConnectButton() {
       <Pressable style={[s.btn, busy && { opacity: 0.6 }]} disabled={busy} onPress={onPress}>
         {busy ? <ActivityIndicator color={theme.bg} /> : <Text style={s.btnText}>Connect wallet</Text>}
       </Pressable>
+      {busy && <Text style={s.hint}>Waiting for your wallet. Unlock it if asked, then approve Tilt.</Text>}
       {error && <Text style={s.error}>{error}</Text>}
     </View>
   )
@@ -39,5 +40,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   btnText: { color: theme.bg, fontSize: 17, fontWeight: '700' },
+  hint: { color: theme.muted, fontSize: 13, textAlign: 'center' },
   error: { color: theme.danger, textAlign: 'center' },
 })

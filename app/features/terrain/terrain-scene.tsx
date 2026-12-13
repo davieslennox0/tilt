@@ -13,6 +13,7 @@ import {
   Tether,
   Vec3,
 } from './math'
+import { useWalletBusy } from '@/features/wallet/use-wallet'
 import type { LabelSink } from './label-layer'
 
 /** Terrain only: changes with volatility and layout, not with every price tick. */
@@ -670,11 +671,17 @@ export function TerrainScene(props: {
 }) {
   const live = useRef<Live[]>([])
   const hit = useRef<THREE.InstancedMesh | null>(null)
+  const walletOpen = useWalletBusy()
   const fade = useRef(0)
   const { nodes, peaks, scale, focus, tethers } = props
   const base = useMemo(() => (focus ? rowBase(peaks, scale, focus.place) : 0), [peaks, scale, focus])
   return (
-    <Canvas flat camera={{ position: [0, 9, 12], fov: FOV, near: 0.1, far: 120 }} style={{ flex: 1 }}>
+    <Canvas
+      flat
+      frameloop={walletOpen ? 'never' : 'always'}
+      camera={{ position: [0, 9, 12], fov: FOV, near: 0.1, far: 120 }}
+      style={{ flex: 1 }}
+    >
       <color attach="background" args={['#0b0d10']} />
       <fog attach="fog" args={['#0b0d10', 14, 34]} />
       <ambientLight intensity={1.5} />

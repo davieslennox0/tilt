@@ -87,6 +87,6 @@ cd server && npm ci && npm test && npm run dev
 cd app && npm ci && npx expo start --dev-client
 ```
 
-Heavy builds run in the GitHub Codespace; `server/scripts/deploy.sh` builds there and reloads pm2 on the VPS. Android builds: `eas build -p android --profile development|production`.
+Builds run in GitHub Actions. Pushing under `server/` tests and builds the API (`server.yml`); `server/scripts/deploy.sh` installs that build on the VPS and reloads pm2. Pushing under `app/` runs the app checks (`app.yml`); running that workflow by hand on `main` also builds the signed release APK.
 
 **Website:** pushing a change under `site/` to `main` builds and checks it in GitHub Actions (`.github/workflows/site.yml`). Publish the result on the server with `site/deploy.sh`.

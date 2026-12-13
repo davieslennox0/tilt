@@ -1,6 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { useAuthorization, useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { reportCrash } from '@/crash-guard'
 import { WalletAction, walletMessage } from './wallet-error'
 
@@ -9,14 +9,37 @@ type NativeError = Error & {
   nativeStackAndroid?: { class: string; methodName: string; lineNumber: number }[]
 }
 
+let busy = false
+const watchers = new Set<() => void>()
+const setBusy = (b: boolean) => {
+  busy = b
+  watchers.forEach((w) => w())
+}
+/** True while a wallet session is open. The 3D map stops drawing then, so the reply isn't kept waiting. */
+export const useWalletBusy = () =>
+  useSyncExternalStore(
+    (w) => (watchers.add(w), () => watchers.delete(w)),
+    () => busy,
+  )
+
+/** A connection slower than this is reported even when it works, to show which step was slow. */
+const SLOW_MS = 15_000
+
 /** Runs one wallet session. On failure, sends the full error to /crash and throws a readable one. */
-async function session<T>(action: WalletAction, run: () => Promise<T>): Promise<T> {
+async function session<T>(action: WalletAction, run: (mark: (step: string) => void) => Promise<T>): Promise<T> {
   const start = Date.now()
   // When the wallet covered Tilt and when Tilt came back: tells "closed by hand" from "wallet hung up".
   const states: string[] = []
   const sub = AppState.addEventListener('change', (s) => states.push(`${s}@${Date.now() - start}ms`))
+  setBusy(true)
   try {
-    return await run()
+    const result = await run((step) => states.push(`${step}@${Date.now() - start}ms`))
+    if (Date.now() - start > SLOW_MS) {
+      const report = new Error(`slow ${action}: ${Date.now() - start}ms`)
+      report.stack = `app state: ${states.join(', ')}`
+      reportCrash(report, `wallet-${action}-slow`)
+    }
+    return result
   } catch (error) {
     const e = (error instanceof Error ? error : new Error(String(error))) as NativeError
     const native = (e.nativeStackAndroid ?? []).map((f) => `  at ${f.class}.${f.methodName}:${f.lineNumber}`).join('\n')
@@ -25,6 +48,7 @@ async function session<T>(action: WalletAction, run: () => Promise<T>): Promise<
     reportCrash(report, `wallet-${action}`)
     throw new Error(walletMessage(error, action))
   } finally {
+    setBusy(false)
     sub.remove()
   }
 }
@@ -32,10 +56,22 @@ async function session<T>(action: WalletAction, run: () => Promise<T>): Promise<
 /** useMobileWallet with readable errors and reporting. Use this one for anything that opens the wallet. */
 export function useWallet() {
   const wallet = useMobileWallet()
-  const { connect, signAndSendTransactions } = wallet
+  const { connectAnd, signAndSendTransactions, chain, identity, store } = wallet
+  const { authorizeSession } = useAuthorization({ chain, identity, store })
   return {
     ...wallet,
-    connect: useCallback(() => session('connect', connect), [connect]),
+    connect: useCallback(
+      () =>
+        session('connect', (mark) =>
+          connectAnd(async (w) => {
+            mark('linked') // the wallet is up and talking to us; from here it waits for approval
+            const account = await authorizeSession(w)
+            mark('approved')
+            return account
+          }),
+        ),
+      [connectAnd, authorizeSession],
+    ),
     signAndSendTransactions: useCallback(
       (...args: Parameters<typeof signAndSendTransactions>) => session('sign', () => signAndSendTransactions(...args)),
       [signAndSendTransactions],
