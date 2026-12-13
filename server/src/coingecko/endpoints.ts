@@ -21,14 +21,14 @@ export const ENDPOINTS = {
   tokensMulti: {
     path: '/onchain/networks/solana/tokens/multi/{addresses}?include=top_pools',
     purpose:
-      'Wallet scan: batch metadata (symbol, name, decimals, image, coingecko_coin_id) for up to 30 mints. A mint missing from the response is flagged "dark".',
+      'Wallet scan and market map (picks the deepest xStocks, every 6 h): batch metadata (symbol, name, decimals, image, coingecko_coin_id) for up to 30 mints. A mint missing from the response is flagged "dark".',
     ttlMs: 60_000,
     phase: 'P1',
   },
   tokenPools: {
     path: '/onchain/networks/solana/tokens/{address}/pools',
     purpose:
-      'Wallet scan: list a token’s pools so we can pick the deepest one by reserve_in_usd (used by liquidity health, OHLCV and xStock drift).',
+      'Wallet scan and market map: list a token’s pools so we can pick the deepest one by reserve_in_usd (used by liquidity health, OHLCV and xStock drift).',
     ttlMs: 60_000,
     phase: 'P1',
   },
@@ -41,7 +41,7 @@ export const ENDPOINTS = {
   ohlcvMinute: {
     path: '/onchain/networks/solana/pools/{pool}/ohlcv/minute?aggregate={1|15}&limit={60|96}&currency=usd&token={mint}',
     purpose:
-      'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
+      'Risk (5m pulse, 1h, 24h): minute bars of the deepest pool for each holding, each market-map token and for the SOL and cbBTC benchmarks. Log returns feed volatility, correlation, beta and volume momentum.',
     ttlMs: 60_000,
     phase: 'P2',
   },

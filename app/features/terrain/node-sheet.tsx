@@ -1,7 +1,8 @@
 import React from 'react'
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { theme } from '@/constants/theme'
-import type { AssetRisk, Drift } from './risk-types'
+import type { AssetRisk, Drift, MarketAsset } from './risk-types'
+import { price, signedPct } from './market-ui'
 
 const usd = (n: number) =>
   n >= 1000 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : `$${n.toFixed(n >= 1 ? 2 : 4)}`
@@ -9,11 +10,17 @@ const pct = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x 
 
 export function NodeSheet({
   asset,
+  held,
+  referenceUsd = 1000,
   drift,
   rhoSol,
   onClose,
 }: {
-  asset: AssetRisk | null
+  asset: AssetRisk | MarketAsset | null
+  /** the wallet's own position in this token, if any */
+  held?: AssetRisk
+  /** order size behind the market map's impact figure */
+  referenceUsd?: number
   drift?: Drift
   rhoSol: number | null
   onClose: () => void
@@ -29,12 +36,23 @@ export function NodeSheet({
             <View style={s.head}>
               <View>
                 <Text style={s.symbol}>{asset.symbol}</Text>
-                <Text style={s.muted}>{(asset.weight * 100).toFixed(1)}% of portfolio</Text>
+                <Text style={s.muted}>
+                  {held ? `${(held.weight * 100).toFixed(1)}% of your portfolio` : 'Not in your portfolio'}
+                </Text>
               </View>
+              {'kind' in asset ? (
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={s.big}>{price(asset.priceUsd)}</Text>
+                  <Text style={[s.muted, asset.change != null && { color: asset.change >= 0 ? theme.accent : theme.danger }]}>
+                    {signedPct(asset.change)}
+                  </Text>
+                </View>
+              ) : (
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={s.big}>{usd(asset.exitUsd)}</Text>
                 {asset.quotedUsd - asset.exitUsd > 0.5 && <Text style={s.strike}>{usd(asset.quotedUsd)} quoted</Text>}
               </View>
+              )}
             </View>
 
             {asset.lowConfidence && (
@@ -50,7 +68,9 @@ export function NodeSheet({
                 value={`${L.score}/100`}
                 tone={L.score >= 70 ? 'good' : L.score >= 40 ? 'warn' : 'bad'}
               />
-              <Stat label={`Exit impact (${L.impactSource})`} value={pct(L.impact, 2)} />
+              <Stat
+                label={'kind' in asset ? `Impact of a ${usd(referenceUsd)} order` : `Exit impact (${L.impactSource})`}
+                value={pct(L.impact, 2)} />
               <Stat label="Pool depth" value={usd(L.reserveUsd)} />
               <Stat label="Reserve Δ 1h" value={pct(L.reserveChange['1h'])} />
               <Stat label="Reserve Δ 24h" value={pct(L.reserveChange['24h'])} />

@@ -30,6 +30,18 @@ export type AssetRisk = {
   pool: Pool | null
 }
 
+/** Mirrors server/src/routes/market.ts. `weight` is the share of pool depth, not of a portfolio. */
+export type MarketAsset = Omit<AssetRisk, 'exitUsd' | 'quotedUsd'> & {
+  kind: 'xstock' | 'crypto'
+  priceUsd: number | null
+  change: number | null
+}
+
+export type MarketResult = Pick<
+  RiskResult,
+  'tf' | 'label' | 'barSeconds' | 'samples' | 'computedAt' | 'matrix' | 'xstocks' | 'marketClosed'
+> & { referenceUsd: number; assets: MarketAsset[] }
+
 export type Drift = {
   mint: string
   symbol: string

@@ -100,6 +100,7 @@ function Nodes({
       m.setColorAt(i, c)
     })
     if (m.instanceColor) m.instanceColor.needsUpdate = true
+    m.boundingSphere = null // cached by three for picking and culling; stale once nodes move
   }, [nodes, selected, meshRef])
   useFrame(({ clock }) => {
     const m = meshRef.current

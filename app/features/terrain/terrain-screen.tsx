@@ -12,7 +12,7 @@ import {
 } from 'react-native-gesture-handler'
 import { AppConfig } from '@/constants/app-config'
 import { theme } from '@/constants/theme'
-import type { RiskResult, Timeframe } from './risk-types'
+import type { AssetRisk, MarketAsset, RiskResult, Timeframe } from './risk-types'
 import {
   covAccessor,
   elevation,
@@ -26,6 +26,8 @@ import {
 import { Label, Orbit, Picker, SceneNode, TerrainScene } from './terrain-scene'
 import { ArcSlider, TimeframeControl } from './controls'
 import { NodeSheet } from './node-sheet'
+import { MarketFilter, MarketStrip, Mode, Tabs } from './market-ui'
+import { useMarket } from './use-market'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
 import { TwapBanner, TwapConfirm } from '@/features/twap/twap-ui'
 import type { Card } from '@/features/copilot/copilot-types'
@@ -62,6 +64,8 @@ export function TerrainScreen({
   onTwap?: (c: Card) => void
   pushToken?: string | null
 }) {
+  const [mode, setMode] = useState<Mode>('market')
+  const [filter, setFilter] = useState<MarketFilter>('all')
   const [tf, setTf] = useState<Timeframe>('24h')
   const [slider, setSlider] = useState(0.5)
   const [selected, setSelected] = useState<number | null>(null)
@@ -69,15 +73,25 @@ export function TerrainScreen({
   const [labels, setLabels] = useState<Label[]>([])
   const [size, setSize] = useState({ w: 1, h: 1 })
   const risk = useRisk(owner, tf)
-  const r = risk.data
+  const market = useMarket(tf, mode === 'market')
+  const isMarket = mode === 'market'
+  const r = risk.data // the wallet's own portfolio, whichever map is showing
+  const query = isMarket ? market : risk
+  const map = isMarket ? market.data : risk.data
+  const shown = useMemo<(AssetRisk | MarketAsset)[]>(() => {
+    if (!isMarket) return risk.data?.assets ?? []
+    return (market.data?.assets ?? []).filter((a) => filter === 'all' || a.kind === filter)
+  }, [isMarket, filter, risk.data, market.data])
+  const held = useMemo(() => new Set(risk.data?.assets.map((a) => a.mint)), [risk.data])
 
   const orbit = useRef<Orbit>({ theta: 0.6, phi: 0.95, radius: 12 })
   const pickerRef = useRef<Picker | null>(null)
 
   // layout depends only on correlation structure, not the slider
   const base = useMemo(() => {
-    if (!r) return null
-    const assets = r.assets
+    if (!map) return null
+    const r = map
+    const assets = shown
     const idx = assets.map((a) => r.matrix.ids.indexOf(a.mint))
     const rho = (i: number, j: number) => (idx[i] < 0 || idx[j] < 0 ? null : (r.matrix.rho[idx[i]]?.[idx[j]] ?? null))
     const solIdx = r.matrix.ids.indexOf('SOL')
@@ -93,14 +107,17 @@ export function TerrainScreen({
       w0: assets.map((a) => a.weight),
       vol: assets.map((a) => a.volAnn),
     }
-  }, [r])
+  }, [map, shown])
 
   const view = useMemo(() => {
-    if (!base || !r) return null
-    const w = sliderWeights(base.w0, base.vol, slider)
+    if (!base || !map) return null
+    const r = map
+    // the slider rebalances a portfolio; the market map has nothing to rebalance
+    const w = isMarket ? base.w0 : sliderWeights(base.w0, base.vol, slider)
     const current = portfolioVolAnn(base.w0, base.cov, r.barSeconds)
     const projected = portfolioVolAnn(w, base.cov, r.barSeconds)
-    const scale = current > 0 ? Math.min(1.4, Math.max(0.15, projected / current)) : 1
+    // many overlapping peaks add up, so the market map is drawn lower
+    const scale = isMarket ? 0.6 : current > 0 ? Math.min(1.4, Math.max(0.15, projected / current)) : 1
     const nodes: SceneNode[] = base.assets.map((a, i) => ({
       x: base.pos[i][0],
       z: base.pos[i][1],
@@ -112,10 +129,10 @@ export function TerrainScreen({
     const labelIdx = w
       .map((x, i) => [x, i] as const)
       .sort((a, b) => b[0] - a[0])
-      .slice(0, 5)
+      .slice(0, isMarket ? 9 : 5)
       .map(([, i]) => i)
     return { nodes, scale, current, projected, labelIdx }
-  }, [base, r, slider])
+  }, [base, map, slider, isMarket])
 
   // gestures: one-finger orbit, pinch zoom, tap to pick
   const pan = usePanGesture({
@@ -144,7 +161,8 @@ export function TerrainScreen({
   })
   const gestures = useExclusiveGestures(useSimultaneousGestures(pan, pinch), tap)
 
-  const sel = selected != null && base ? base.assets[selected] : null
+  const sel = selected != null && base ? (base.assets[selected] ?? null) : null
+  const heldSel = sel ? r?.assets.find((a) => a.mint === sel.mint) : undefined
 
   return (
     <View style={s.screen}>
@@ -156,6 +174,14 @@ export function TerrainScreen({
           </Pressable>
           {r && <Text style={s.muted}>{usd(r.totals.exitUsd)} exit value</Text>}
         </View>
+        {isMarket ? (
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={s.muted}>US stock market</Text>
+            <Text style={[s.status, { color: market.data?.marketClosed ? theme.warn : theme.accent }]}>
+              {market.data ? (market.data.marketClosed ? 'Closed' : 'Open') : '—'}
+            </Text>
+          </View>
+        ) : (
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={s.muted}>Projected vol</Text>
           <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>{pct(view?.projected)}</Text>
@@ -163,9 +189,18 @@ export function TerrainScreen({
             <Text style={s.muted}>now {pct(view.current)}</Text>
           )}
         </View>
+        )}
       </View>
 
-      <View style={{ paddingHorizontal: 16 }}>
+      <View style={{ paddingHorizontal: 16, gap: 8 }}>
+        <Tabs
+          value={mode}
+          options={[
+            { id: 'market', label: 'Market' },
+            { id: 'portfolio', label: 'My portfolio' },
+          ]}
+          onChange={(m) => (setMode(m), setSelected(null))}
+        />
         <TimeframeControl value={tf} onChange={(t) => (setTf(t), setSelected(null))} />
       </View>
 
@@ -202,25 +237,25 @@ export function TerrainScreen({
           </GestureDetector>
         ) : (
           <View style={s.center}>
-            {risk.isLoading ? (
+            {query.isLoading ? (
               <>
                 <ActivityIndicator color={theme.accent} />
                 <Text style={s.muted}>Reading pools, prices and {tf} bars…</Text>
               </>
-            ) : risk.error ? (
+            ) : query.error ? (
               <>
-                <Text style={s.danger}>{(risk.error as Error).message}</Text>
-                <Pressable style={s.ghost} onPress={() => risk.refetch()}>
+                <Text style={s.danger}>{(query.error as Error).message}</Text>
+                <Pressable style={s.ghost} onPress={() => query.refetch()}>
                   <Text style={s.ghostText}>Retry</Text>
                 </Pressable>
               </>
             ) : (
-              <Text style={s.muted}>No priced holdings to map yet.</Text>
+              <Text style={s.muted}>{isMarket ? 'Nothing to show here right now.' : 'No priced holdings to map yet.'}</Text>
             )}
           </View>
         )}
-        {risk.isFetching && !risk.isLoading && <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />}
-        {r && (
+        {query.isFetching && !query.isLoading && <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />}
+        {!isMarket && r && (
           <View style={s.chips} pointerEvents="box-none">
             <Text style={s.chip}>{r.label}</Text>
             {r.portfolio.betaToSol != null && <Text style={s.chip}>β SOL {r.portfolio.betaToSol.toFixed(2)}</Text>}
@@ -238,14 +273,38 @@ export function TerrainScreen({
       </View>
 
       <TwapBanner owner={owner} onOpen={onShowActivity} />
-      <CopilotStrip owner={owner} tf={tf} onTwap={onTwap ?? setTwapCard} />
+      {isMarket ? (
+        <>
+          <View style={{ paddingHorizontal: 16 }}>
+            <Tabs
+              small
+              value={filter}
+              options={[
+                { id: 'all', label: 'All' },
+                { id: 'xstock', label: 'xStocks' },
+                { id: 'crypto', label: 'Crypto' },
+              ]}
+              onChange={(f) => (setFilter(f), setSelected(null))}
+            />
+          </View>
+          <MarketStrip
+            assets={shown as MarketAsset[]}
+            held={held}
+            onSelect={(mint) => setSelected(shown.findIndex((a) => a.mint === mint))}
+          />
+        </>
+      ) : (
+        <CopilotStrip owner={owner} tf={tf} onTwap={onTwap ?? setTwapCard} />
+      )}
       <TwapConfirm owner={owner} card={twapCard} pushToken={pushToken} onClose={() => setTwapCard(null)} />
 
-      <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
+      {!isMarket && <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />}
 
       <NodeSheet
         asset={sel}
-        drift={sel ? r?.xstocks.find((x) => x.mint === sel.mint) : undefined}
+        held={heldSel}
+        referenceUsd={market.data?.referenceUsd}
+        drift={sel ? map?.xstocks.find((x) => x.mint === sel.mint) : undefined}
         rhoSol={selected != null && base ? base.rhoSol[selected] : null}
         onClose={() => setSelected(null)}
       />
@@ -264,6 +323,7 @@ const s = StyleSheet.create({
   },
   brand: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: 4 },
   vol: { color: theme.text, fontSize: 22, fontWeight: '700' },
+  status: { fontSize: 18, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
   navLink: { color: theme.accent, fontSize: 12, fontWeight: '600', marginTop: 2 },
   danger: { color: theme.danger, textAlign: 'center', paddingHorizontal: 24 },
