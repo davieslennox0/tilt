@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# Run on the VPS. Builds server/dist in the codespace (the VPS is too small to
-# build), copies it here, installs prod deps and reloads pm2.
-# Usage: server/scripts/deploy.sh [codespace-name]
+# Run on the VPS. Downloads server/dist as built and tested by GitHub Actions for the current commit
+# (the VPS is too small to build), installs prod deps and reloads pm2.
+# Usage: server/scripts/deploy.sh
 set -euo pipefail
-CS=${1:-${TILT_CODESPACE:-tilt-vj7rq7pwq7jhww7r}}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 cd "$HERE"
 git pull -q
-gh codespace ssh -c "$CS" -- 'bash -lc "cd /workspaces/tilt && git pull -q && cd server && npm ci --no-fund --no-audit >/dev/null && npm run -s typecheck && npm test --silent && rm -rf dist && npm run -s build"'
+# the newest build at or before this commit that covers every server change
+SHA=$(git log -1 --format=%H -- . ../.github/workflows/server.yml)
+ID=$(gh run list --workflow server.yml --limit 50 --json databaseId,headSha,conclusion \
+  --jq '.[] | select(.conclusion=="success") | "\(.databaseId) \(.headSha)"' |
+  while read -r id sha; do
+    if git merge-base --is-ancestor "$SHA" "$sha" 2>/dev/null && git diff --quiet "$SHA" "$sha" -- .; then echo "$id"; break; fi
+  done)
+[ -n "$ID" ] || { echo "no successful GitHub build for ${SHA:0:7} yet"; exit 1; }
 rm -rf "$HERE/dist.new"
-gh codespace cp -r -e -c "$CS" remote:/workspaces/tilt/server/dist "$HERE/dist.new"
+gh run download "$ID" --name server-dist --dir "$HERE/dist.new"
+[ -f "$HERE/dist.new/index.js" ] || { echo "build $ID has no index.js"; exit 1; }
 rm -rf "$HERE/dist" && mv "$HERE/dist.new" "$HERE/dist"
 npm ci --omit=dev --no-fund --no-audit >/dev/null
 pm2 startOrReload ecosystem.config.cjs --update-env >/dev/null

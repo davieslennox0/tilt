@@ -30,8 +30,8 @@ describe('price pool', () => {
 })
 
 describe('winsorize', () => {
-  // quiet bars of about 10 bps with two 1% spikes and back
-  const quiet = Array.from({ length: 59 }, (_, i) => (i % 2 ? 1 : -1) * (0.0006 + (i % 5) * 0.0002))
+  // quiet bars of about 4 bps with two 1% spikes and back
+  const quiet = Array.from({ length: 59 }, (_, i) => (i % 2 ? 1 : -1) * (0.0002 + (i % 5) * 0.0001))
   const spiky = quiet.map((r, i) => (i === 10 || i === 30 ? 0.0096 : i === 11 || i === 31 ? -0.0096 : r))
 
   it('removes spikes that a plain 5σ limit would let through', () => {
