@@ -79,7 +79,7 @@ h2{font-size:clamp(32px,7vw,52px);line-height:1.02;letter-spacing:-.03em;margin:
 .hedge h4{font-size:16px;line-height:1.25;margin:6px 0 10px}
 .legs{display:flex;justify-content:space-between;font:500 12px var(--mono);color:var(--mute);border-top:1px dashed var(--line);padding-top:10px}
 .swipe{margin-top:12px;height:40px;border-radius:12px;background:linear-gradient(90deg,rgba(34,197,94,.15),rgba(34,197,94,.04));display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:500 12px var(--mono);color:var(--up)}
-.bars{display:flex;align-items:flex-end;gap:5px;flex:0 0 45%;margin-top:14px;padding-top:12px;padding:0 4px}
+.bars{display:flex;align-items:flex-end;gap:5px;flex:1;min-height:0;margin-top:14px;padding-top:12px;padding:0 4px}
 .bars span{flex:1;border-radius:3px;position:relative}
 .bars span::after{content:"";position:absolute;left:50%;width:2px;margin-left:-1px;background:inherit;top:-12px;bottom:-8px;opacity:.7}
 .tw{display:flex;gap:6px;margin-top:12px}
@@ -324,11 +324,13 @@ function size(c){
   const k=K*tall,base=hgt(c.x,c.y)+.05;
   let body=Math.max(Math.abs(c.c-c.o)*k,MIN_BODY);
   let up=(c.hi-Math.max(c.o,c.c))*k,low=(Math.min(c.o,c.c)-c.lo)*k;
-  const short=Math.max(MIN_WICK,body+.25)-(body+up+low);
-  if(short>0){up+=short/2;low+=short/2;}
-  const room=Math.max(MIN_WICK,(proj(c.x,c.y,base)[1]-TOP)/(S*1.35)),f=Math.min(1,room/(body+up+low));
-  up*=f;low*=f;body=Math.max(body*f,MIN_BODY);
-  return {base,b0:base+low,b1:base+low+body,top:base+low+body+up};
+  up=Math.max(up,MIN_WICK*.6);low=Math.max(low,MIN_WICK*.4);
+  const room=Math.max(MIN_BODY+MIN_WICK,(proj(c.x,c.y,base)[1]-TOP)/(S*1.35)),extra=body+up+low-MIN_BODY-MIN_WICK;
+  if(extra>room-MIN_BODY-MIN_WICK){
+    const f=(room-MIN_BODY-MIN_WICK)/extra; // shrink only what is above the minimums
+    body=MIN_BODY+(body-MIN_BODY)*f;up=MIN_WICK*.6+(up-MIN_WICK*.6)*f;low=MIN_WICK*.4+(low-MIN_WICK*.4)*f;
+  }
+  return {base,b0:base+low,b1:base+low+body,top:base+low+body+up,w:Math.min(c.w,.35+body*.6)}; // short bodies are narrower, so they don't look like tiles
 }
 function drawCandles(){
   const sorted=[...candles].map(c=>({c,d:proj(c.x,c.y,0)[2]})).sort((a,b)=>a.d-b.d);
@@ -340,9 +342,10 @@ function drawCandles(){
   for(let i=0;i<cryptos.length-1;i++){const a=top(cryptos[i]),b=top(cryptos[i+1]);
     ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.strokeStyle='rgba(34,197,94,.28)';ctx.stroke();}
   for(const {c} of sorted){
-    const {base,b0,b1,top:z}=size(c), up=c.c>=c.o, col=up?'#22C55E':'#EF4444';
-    box(c.x,c.y,base,z,.1,col,.9);          // wick
-    box(c.x,c.y,b0,b1,c.w,col,1);                                 // body
+    const {base,b0,b1,top:z,w}=size(c), up=c.c>=c.o, col=up?'#22C55E':'#EF4444';
+    box(c.x,c.y,base,b0,.1,col,.9);          // lower wick
+    box(c.x,c.y,b0,b1,w,col,1);                                   // body
+    box(c.x,c.y,b1,z,.1,col,.9);                                  // upper wick
     if(c.flash>0){const p=proj(c.x,c.y,b1);ctx.beginPath();ctx.arc(p[0],p[1],6+12*(1-c.flash),0,7);
       ctx.strokeStyle=shade(col,1,c.flash*.6);ctx.lineWidth=2;ctx.stroke();c.flash-=.04;}
     // name above the wick; skipped where it would cover one already drawn
