@@ -9,6 +9,7 @@ import {
   Aligned,
   beta,
   correlationMatrix,
+  flatBars,
   hhi,
   makeGrid,
   MIN_CONFIDENT_SAMPLES,
@@ -16,6 +17,7 @@ import {
   present,
   priceChange,
   SECONDS_PER_YEAR,
+  STABLE_MINTS,
   stdev,
   volumeMomentum,
 } from '../risk/stats.js'
@@ -149,7 +151,12 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     // OHLCV for every node + benchmark, aligned on one grid
     const series = new Map<string, Aligned>()
     await Promise.all([
-      ...nodes.map(async (h) => series.set(h.mint, align(await fetchBars(cg, h.pool!.address, h.mint, tf), grid, step))),
+      ...nodes.map(async (h) =>
+        series.set(
+          h.mint,
+          align(STABLE_MINTS.has(h.mint) ? flatBars(grid) : await fetchBars(cg, h.pool!.address, h.mint, tf), grid, step),
+        ),
+      ),
       ...BENCHMARKS.map(async (b, i) => {
         const p = benchPools[i]
         series.set(b.id, align(p ? await fetchBars(cg, p.address, b.mint, tf) : [], grid, step))
@@ -212,7 +219,7 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
         volAnn: vol == null ? null : vol * annual,
         momentum: volumeMomentum(s.volume),
         observed: s.observed,
-        lowConfidence: rets.length < MIN_CONFIDENT_SAMPLES || s.observed < MIN_CONFIDENT_SAMPLES,
+        lowConfidence: !STABLE_MINTS.has(h.mint) && (rets.length < MIN_CONFIDENT_SAMPLES || s.observed < MIN_CONFIDENT_SAMPLES),
         ...(tf === '5m' ? { pulse: { priceChange5m: priceChange(s.closes, 5), reserveChange5m: rc['5m'] } } : {}),
         liquidity: {
           score: health.score,

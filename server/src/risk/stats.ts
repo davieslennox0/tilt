@@ -192,3 +192,19 @@ export function priceChange(closes: (number | null)[], stepsBack: number): numbe
 }
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600
+
+/**
+ * USD stablecoins are the numeraire: priced through a SOL pool they pick up SOL
+ * noise (~0.2% per 15m on the SOL/USDC pool), which would draw fake volatility and
+ * fake SOL correlation. They get a flat $1 series instead (vol 0, ρ undefined).
+ */
+export const STABLE_MINTS = new Set([
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+  '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', // PYUSD (Token-2022)
+  'USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA', // USDS
+])
+
+export function flatBars(grid: number[], price = 1): Bar[] {
+  return grid.map((t) => ({ t, o: price, h: price, l: price, c: price, v: 0 }))
+}

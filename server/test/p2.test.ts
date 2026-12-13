@@ -6,6 +6,7 @@ import {
   Bar,
   beta,
   correlationMatrix,
+  flatBars,
   hhi,
   makeGrid,
   pearson,
@@ -154,10 +155,15 @@ describe('correlation engine (fixture OHLCV, 24h view = 96×15m)', () => {
         expect(m.rho[i][j]).toEqual(m.rho[j][i])
       }
   })
-  it('SOL is far more volatile than USDC', () => {
+  it('USDC priced through a SOL pool picks up SOL noise, so stables are pinned flat', () => {
     const vSol = stdev(present(series.get('SOL')!.returns))!
-    const vUsdc = stdev(present(series.get('USDC')!.returns)) ?? 0
-    expect(vSol).toBeGreaterThan(5 * vUsdc)
+    const vUsdcRaw = stdev(present(series.get('USDC')!.returns))!
+    expect(vSol).toBeGreaterThan(0)
+    expect(vUsdcRaw).toBeGreaterThan(0) // the data quirk this guards against
+    const pinned = align(flatBars(grid), grid, step)
+    expect(stdev(present(pinned.returns))).toBe(0)
+    const m2 = correlationMatrix(['SOL', 'USDC'], new Map([['SOL', series.get('SOL')!], ['USDC', pinned]]))
+    expect(m2.rho[0][1]).toBeNull()
   })
 })
 
