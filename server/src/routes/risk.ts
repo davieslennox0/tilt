@@ -62,6 +62,9 @@ export type AssetRisk = {
     safeMax: SafeMax | { usd: number; units: number; source: 'cpmm' | 'pending'; quotes: 0 }
   }
   pool: PoolSummary | null
+  /** raw on-chain balance + decimals (execution sizing) */
+  rawAmount: string
+  decimals: number
 }
 
 export type RiskResult = {
@@ -135,6 +138,11 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
       return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message })
     }
   })
+
+  /** Shared with the copilot: 20 s cache so a card request right after a terrain load reuses the math. */
+  const computeShared = (owner: string, tf: Timeframe) =>
+    deps.cache.wrap<RiskResult>(`risk:${owner}:${tf}`, 20_000, () => computeRisk(owner, tf))
+  return { computeRisk: computeShared }
 
   async function computeRisk(owner: string, tf: Timeframe): Promise<RiskResult> {
     const { cg } = deps
@@ -234,6 +242,8 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
               : { usd: cpmmMax, units: h.priceUsd > 0 ? cpmmMax / h.priceUsd : 0, source: sm === 'pending' ? 'pending' : 'cpmm', quotes: 0 },
         },
         pool: h.pool,
+        rawAmount: h.rawAmount,
+        decimals: h.decimals,
       }
     })
 

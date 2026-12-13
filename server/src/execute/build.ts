@@ -1,0 +1,97 @@
+import {
+  AddressLookupTableAccount,
+  ComputeBudgetProgram,
+  PublicKey,
+  TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
+import bs58 from 'bs58'
+import type { ApiInstruction, BuildResponse } from '../jupiter/client.js'
+import { WSOL_MINT } from '../solana/rpc.js'
+
+/** Quotes older than this are never built. Blockhash expiry is set to match (~50 slots ≈ 20 s). */
+export const MAX_QUOTE_AGE_MS = 20_000
+export const BLOCKHASH_SLOTS_TO_EXPIRY = 50
+/** Instant legs above this impact are refused: use TWAP. */
+export const MAX_INSTANT_IMPACT = 0.03
+/** Left in the wallet for fees and token-account rent when selling SOL. */
+export const SOL_FEE_RESERVE_LAMPORTS = 20_000_000n
+export const MAX_LEGS = 10
+export const MAX_CU = 1_400_000
+
+/** Spec: slippage = clamp(impact_bps × 1.5, 30, 300). */
+export function slippageBps(impact: number): number {
+  return Math.min(300, Math.max(30, Math.round(impact * 10_000 * 1.5)))
+}
+
+export type Action = { sells: { mint: string; pct: number }[]; buys: { mint: string; weight: number }[] }
+export type Leg = { inputMint: string; outputMint: string; amount: bigint }
+
+/**
+ * Split every sell across every buy by weight, sized from the *current* on-chain balance.
+ * Direct sell→buy routes keep each leg independent, so all of them can be signed in one batch.
+ */
+export function planLegs(action: Action, balances: Map<string, bigint>): { legs: Leg[]; skipped: { mint: string; reason: string }[] } {
+  const legs: Leg[] = []
+  const skipped: { mint: string; reason: string }[] = []
+  const tw = action.buys.reduce((s, b) => s + b.weight, 0)
+  for (const s of action.sells) {
+    let bal = balances.get(s.mint) ?? 0n
+    if (s.mint === WSOL_MINT) bal = bal > SOL_FEE_RESERVE_LAMPORTS ? bal - SOL_FEE_RESERVE_LAMPORTS : 0n
+    if (bal <= 0n) {
+      skipped.push({ mint: s.mint, reason: 'no_balance' })
+      continue
+    }
+    const sellRaw = (bal * BigInt(Math.round(Math.min(100, s.pct) * 100))) / 10_000n
+    let left = sellRaw
+    action.buys.forEach((b, k) => {
+      if (b.mint === s.mint) return
+      const last = k === action.buys.length - 1
+      const amt = last ? left : (sellRaw * BigInt(Math.round((b.weight / tw) * 1e6))) / 1_000_000n
+      left -= amt
+      if (amt > 0n) legs.push({ inputMint: s.mint, outputMint: b.mint, amount: amt })
+    })
+  }
+  return { legs: legs.slice(0, MAX_LEGS), skipped }
+}
+
+const toIx = (i: ApiInstruction) =>
+  new TransactionInstruction({
+    programId: new PublicKey(i.programId),
+    keys: i.accounts.map((a) => ({ pubkey: new PublicKey(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })),
+    data: Buffer.from(i.data, 'base64'),
+  })
+
+/** Assemble an unsigned v0 transaction from a /build response with the given compute-unit limit. */
+export function assemble(b: BuildResponse, payer: string, cuLimit: number): VersionedTransaction {
+  const alts = Object.entries(b.addressesByLookupTableAddress ?? {}).map(
+    ([key, addrs]) =>
+      new AddressLookupTableAccount({
+        key: new PublicKey(key),
+        state: {
+          deactivationSlot: BigInt('18446744073709551615'),
+          lastExtendedSlot: 0,
+          lastExtendedSlotStartIndex: 0,
+          authority: undefined,
+          addresses: addrs.map((a) => new PublicKey(a)),
+        },
+      }),
+  )
+  const ixs = [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit }),
+    ...b.computeBudgetInstructions.map(toIx),
+    ...b.setupInstructions.map(toIx),
+    toIx(b.swapInstruction),
+    ...(b.cleanupInstruction ? [toIx(b.cleanupInstruction)] : []),
+    ...b.otherInstructions.map(toIx),
+  ]
+  const msg = new TransactionMessage({
+    payerKey: new PublicKey(payer),
+    recentBlockhash: bs58.encode(Uint8Array.from(b.blockhashWithMetadata.blockhash)),
+    instructions: ixs,
+  }).compileToV0Message(alts)
+  return new VersionedTransaction(msg)
+}
+
+export const toBase64 = (tx: VersionedTransaction) => Buffer.from(tx.serialize()).toString('base64')

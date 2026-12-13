@@ -16,6 +16,9 @@ const Env = z.object({
   JUP_API_KEY: z.string().optional(),
   /** keyless Jupiter is ~0.5 req/s; raise with a key */
   JUP_RPM: z.coerce.number().int().positive().default(25),
+  /** copilot LLM (Cerebras, OpenAI-compatible). Without a key the copilot falls back to rule-based cards. */
+  CEREBRAS_API_KEY: z.string().optional(),
+  CEREBRAS_MODEL: z.string().default('gpt-oss-120b'),
 })
 
 export type Env = z.infer<typeof Env>

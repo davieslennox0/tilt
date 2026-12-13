@@ -30,6 +30,33 @@ export type Quote = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+export type ApiInstruction = {
+  programId: string
+  accounts: { pubkey: string; isWritable: boolean; isSigner: boolean }[]
+  /** base64 */
+  data: string
+}
+
+/** GET /swap/v2/build: raw instructions for a self-assembled, self-broadcast swap. */
+export type BuildResponse = {
+  inputMint: string
+  outputMint: string
+  inAmount: string
+  outAmount: string
+  otherAmountThreshold: string
+  swapMode: string
+  slippageBps: number
+  priceImpactPct?: string
+  routePlan: { percent: number; swapInfo: { label: string; inAmount: string; outAmount: string } }[]
+  computeBudgetInstructions: ApiInstruction[]
+  setupInstructions: ApiInstruction[]
+  swapInstruction: ApiInstruction
+  cleanupInstruction: ApiInstruction | null
+  otherInstructions: ApiInstruction[]
+  addressesByLookupTableAddress: Record<string, string[]> | null
+  blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number }
+}
+
 /**
  * Jupiter Swap V2 quotes. Keyless access is ~0.5 req/s, so everything goes
  * through a token bucket (JUP_RPM) and a 60 s cache keyed by mints + amount.
@@ -49,6 +76,43 @@ export class Jupiter {
     if (amount <= 0n) return Promise.resolve(null)
     const key = `jup:q:${inputMint}:${outputMint}:${amount}`
     return this.o.cache.wrap(key, 60_000, () => this.fetchQuote(inputMint, outputMint, amount))
+  }
+
+  /** Uncached quote: execution always re-quotes right before building. */
+  freshQuote(inputMint: string, amount: bigint, outputMint = USDC_MINT): Promise<Quote | null> {
+    return this.fetchQuote(inputMint, outputMint, amount)
+  }
+
+  /** Build swap instructions for `taker`. Throws with Jupiter's message on failure. */
+  async build(p: { inputMint: string; outputMint: string; amount: bigint; taker: string; slippageBps: number }): Promise<BuildResponse> {
+    const q = new URLSearchParams({
+      inputMint: p.inputMint,
+      outputMint: p.outputMint,
+      amount: p.amount.toString(),
+      taker: p.taker,
+      slippageBps: String(p.slippageBps),
+      computeUnitPricePercentile: 'high',
+      blockhashSlotsToExpiry: '50', // ≈20 s: a stale quote cannot land on-chain
+    })
+    for (let attempt = 0; ; attempt++) {
+      await this.bucket.take()
+      const headers: Record<string, string> = { accept: 'application/json' }
+      if (this.o.apiKey) headers['x-api-key'] = this.o.apiKey
+      const base = this.o.base.replace(/\/order$/, '')
+      const res = await (this.o.fetchImpl ?? fetch)(`${base}/build?${q}`, { headers, signal: AbortSignal.timeout(12_000) })
+      if (res.status === 429 && attempt < 3) {
+        this.stats.rateLimited++
+        await sleep(1500 * 2 ** attempt)
+        continue
+      }
+      const body = (await res.json().catch(() => null)) as (BuildResponse & { error?: string; errorMessage?: string }) | null
+      if (!res.ok || !body?.swapInstruction) {
+        this.stats.fail++
+        throw new Error(`jupiter_build_failed: ${body?.error ?? body?.errorMessage ?? res.status}`)
+      }
+      this.stats.ok++
+      return body
+    }
   }
 
   private async fetchQuote(inputMint: string, outputMint: string, amount: bigint, attempt = 0): Promise<Quote | null> {

@@ -1,0 +1,151 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { TieredCache } from '../lib/cache.js'
+import { CoinGecko } from '../coingecko/client.js'
+import { Jupiter } from '../jupiter/client.js'
+import { loadRegistry } from '../risk/xstock.js'
+import { isPubkey, SolanaRpc } from '../solana/rpc.js'
+import { buildAllowlist } from '../copilot/cards.js'
+import {
+  assemble,
+  BLOCKHASH_SLOTS_TO_EXPIRY,
+  MAX_CU,
+  MAX_INSTANT_IMPACT,
+  MAX_QUOTE_AGE_MS,
+  planLegs,
+  slippageBps,
+  toBase64,
+} from '../execute/build.js'
+import { ActivityLog } from '../store/activity.js'
+
+const Pubkey = z.string().refine(isPubkey, 'invalid pubkey')
+const BuildBody = z.object({
+  owner: Pubkey,
+  cardId: z.string().max(64).optional(),
+  mode: z.enum(['instant', 'twap']),
+  action: z.object({
+    sells: z.array(z.object({ mint: Pubkey, pct: z.number().gt(0).lte(100) })).min(1).max(5),
+    buys: z.array(z.object({ mint: Pubkey, weight: z.number().gt(0).lte(1) })).min(1).max(5),
+  }),
+})
+
+export type BuiltLeg = {
+  inputMint: string
+  outputMint: string
+  inAmount: string
+  outAmount: string
+  minOutAmount: string
+  impactBps: number
+  slippageBps: number
+  route: string[]
+  quotedAt: number
+  lastValidBlockHeight: number
+  /** base64 unsigned v0 transaction; the wallet signs and sends it */
+  tx: string
+}
+
+export function executeRoutes(
+  app: FastifyInstance,
+  deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog },
+) {
+  app.post('/execute/build', async (req, reply) => {
+    const parsed = BuildBody.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues.slice(0, 5) })
+    const { owner, action, mode, cardId } = parsed.data
+    if (!deps.jup) return reply.code(503).send({ error: 'jupiter_unavailable' })
+    if (mode === 'twap') return reply.code(409).send({ error: 'use_twap_endpoint', endpoint: '/twap/create' })
+
+    // buys must stay inside the allowlist even if the client edits the card
+    const registry = await loadRegistry(deps.cg, deps.cache)
+    const raw = await deps.rpc.holdings(owner)
+    const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
+    const bad = action.buys.filter((b) => !allowed.has(b.mint))
+    if (bad.length) return reply.code(400).send({ error: 'buy_not_allowlisted', mints: bad.map((b) => b.mint) })
+
+    const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
+    const { legs, skipped } = planLegs(action, balances)
+    if (legs.length === 0) return reply.code(400).send({ error: 'nothing_to_execute', skipped })
+
+    const built: BuiltLeg[] = []
+    const errors: { inputMint: string; outputMint: string; error: string }[] = [...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason }))]
+    let minContextSlot = 0
+    for (const leg of legs) {
+      const fail = (error: string) => errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
+      try {
+        // 1. fresh quote right before building (never the cached one)
+        const q = await deps.jup.freshQuote(leg.inputMint, leg.amount, leg.outputMint)
+        if (!q) {
+          fail('no_route')
+          continue
+        }
+        if (q.impact > MAX_INSTANT_IMPACT) {
+          fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
+          continue
+        }
+        const slip = slippageBps(q.impact)
+        // 2. build with that slippage; the build response re-prices the route too
+        const b = await deps.jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
+        if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
+          fail('quote_stale')
+          continue
+        }
+        // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
+        const sim = await deps.rpc.call<{ context: { slot: number }; value: { err: unknown; unitsConsumed?: number; logs?: string[] } }>(
+          'simulateTransaction',
+          [toBase64(assemble(b, owner, MAX_CU)), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' }],
+        )
+        if (sim.value.err) {
+          fail(`simulation_failed: ${JSON.stringify(sim.value.err).slice(0, 120)}`)
+          continue
+        }
+        const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
+        minContextSlot = Math.max(minContextSlot, sim.context.slot)
+        built.push({
+          inputMint: leg.inputMint,
+          outputMint: leg.outputMint,
+          inAmount: b.inAmount,
+          outAmount: b.outAmount,
+          minOutAmount: b.otherAmountThreshold,
+          impactBps: Math.round(q.impact * 10_000),
+          slippageBps: slip,
+          route: b.routePlan.map((r) => r.swapInfo.label),
+          quotedAt: q.quotedAt,
+          lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,
+          tx: toBase64(assemble(b, owner, cu)),
+        })
+      } catch (e) {
+        fail((e as Error).message.slice(0, 160))
+      }
+    }
+    if (built.length === 0) return reply.code(422).send({ error: 'no_leg_built', errors })
+    const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
+    deps.activity.add({ owner, kind: 'built', cardId: cardId ?? null, detail: { legs: built.length, errors: errors.length } })
+    return { owner, cardId: cardId ?? null, legs: built, errors, expiresAt, minContextSlot, blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY }
+  })
+
+  /** The app reports what the wallet sent; the server checks status on-chain. */
+  const Report = z.object({
+    owner: Pubkey,
+    cardId: z.string().max(64).nullable().optional(),
+    headline: z.string().max(120).optional(),
+    signatures: z.array(z.string().min(32).max(100)).min(1).max(10),
+  })
+  app.post('/execute/report', async (req, reply) => {
+    const p = Report.safeParse(req.body)
+    if (!p.success) return reply.code(400).send({ error: 'invalid_body' })
+    const st = await deps.rpc
+      .call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>('getSignatureStatuses', [p.data.signatures, { searchTransactionHistory: true }])
+      .catch(() => null)
+    const statuses = p.data.signatures.map((sig, i) => {
+      const s = st?.value[i]
+      return { sig, status: !s ? 'pending' : s.err ? 'failed' : (s.confirmationStatus ?? 'processed') }
+    })
+    deps.activity.add({ owner: p.data.owner, kind: 'executed', cardId: p.data.cardId ?? null, detail: { headline: p.data.headline, statuses } })
+    return { statuses }
+  })
+
+  app.get<{ Params: { pubkey: string } }>('/wallet/:pubkey/activity', async (req, reply) => {
+    if (!isPubkey(req.params.pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
+    return { items: deps.activity.list(req.params.pubkey, 100) }
+  })
+}

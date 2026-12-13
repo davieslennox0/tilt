@@ -9,6 +9,10 @@ import { riskRoutes } from "./routes/risk.js";
 import { Jupiter } from "./jupiter/client.js";
 import { ReserveHistory } from "./store/reserves.js";
 import Database from "better-sqlite3";
+import { Cerebras } from "./llm/cerebras.js";
+import { copilotRoutes } from "./routes/copilot.js";
+import { executeRoutes } from "./routes/execute.js";
+import { ActivityLog } from "./store/activity.js";
 
 const env = loadEnv();
 const app = Fastify({ logger: { level: "info" }, trustProxy: true });
@@ -27,6 +31,10 @@ const jup = new Jupiter({ base: env.JUP_BASE, apiKey: env.JUP_API_KEY || undefin
 const stateDb = new Database(env.DB_PATH);
 stateDb.pragma("journal_mode = WAL");
 const reserves = new ReserveHistory(stateDb);
+const activity = new ActivityLog(stateDb);
+const llm = env.CEREBRAS_API_KEY
+  ? new Cerebras({ apiKey: env.CEREBRAS_API_KEY, model: env.CEREBRAS_MODEL })
+  : undefined;
 
 await app.register(cors, {
   origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(",") : false,
@@ -57,11 +65,14 @@ app.get("/health", async () => {
     },
     cache: { hits: cache.hits, misses: cache.misses },
     jupiter: { ...jup.stats, queued: jup.bucket.pending, keyed: !!env.JUP_API_KEY },
+    llm: llm ? { provider: "cerebras", model: llm.model, ...llm.stats } : null,
   };
 });
 
 walletRoutes(app, { rpc, cg, jup, reserves });
-riskRoutes(app, { rpc, cg, jup, reserves, cache });
+const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache });
+copilotRoutes(app, { cache, cg, jup, llm, computeRisk });
+executeRoutes(app, { rpc, jup, cg, cache, activity });
 
 try {
   plan = await cg.get<KeyInfo>("key", "/key");
