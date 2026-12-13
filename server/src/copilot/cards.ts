@@ -172,6 +172,7 @@ Each card is one concrete rebalance:
 - buys: only from the allowed buy list, by its id, with weight = share of the proceeds (weights sum to 1).
 - mode: "twap" when a sell is larger than safe_sell_pct_of_position or liquidity_health is below 40; otherwise "instant".
 
+- numbers: every figure in headline and why must be copied from the data or be a pct you chose. Never calculate new ones, such as a weight after the trade.
 Priorities: concentration (one asset with a large weight), illiquid or draining positions (low liquidity_health, negative reserve_change_1h_pct), clusters of highly correlated volatile assets, and xStock drift. Never sell stablecoins into USDC. Prefer partial trims over full exits. If the portfolio is already defensive, return fewer cards or none.
 
 headline: at most 60 characters, imperative ("Trim BONK by 40% into USDC").

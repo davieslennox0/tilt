@@ -55,6 +55,10 @@ export function AssetSearch({
     const t = setTimeout(() => setQ(text.trim()), 250)
     return () => clearTimeout(t)
   }, [text])
+  // the field starts empty each time the sheet opens
+  useEffect(() => {
+    if (!visible) setText('')
+  }, [visible])
   const search = useAssetSearch(q, visible)
   // never show the previous word's matches as if they answered this one
   const typing = text.trim() !== q || (search.isPlaceholderData && search.isFetching)
@@ -66,7 +70,7 @@ export function AssetSearch({
         <View style={s.bar}>
           <TextInput
             style={s.input}
-            value={text}
+            // no `value`: echoing each letter back to the field scrambles fast typing when the phone is busy
             onChangeText={setText}
             placeholder="Search tokens and stocks"
             placeholderTextColor={theme.muted}

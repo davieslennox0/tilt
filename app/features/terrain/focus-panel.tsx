@@ -50,6 +50,10 @@ export function FocusPanel({
   const L = asset.liquidity
   const c = asset.candle
   const change = candleChange(c)
+  // CoinGecko sometimes knows the average buy but not the PnL; then work it out from what the position is worth now
+  const avgBuy = pnl.data?.avgBuyUsd
+  const unrealized =
+    pnl.data?.unrealizedUsd ?? (held && avgBuy != null && c && c.c > 0 ? held.exitUsd * (1 - avgBuy / c.c) : null)
 
   return (
     <View style={s.panel}>
@@ -94,16 +98,8 @@ export function FocusPanel({
                 <Stat label="Avg buy" value={pnl.isLoading ? '…' : price(pnl.data?.avgBuyUsd ?? null)} />
                 <Stat
                   label="Unrealized PnL"
-                  value={
-                    pnl.isLoading ? '…' : pnl.data?.unrealizedUsd == null ? '—' : signedUsd(pnl.data.unrealizedUsd)
-                  }
-                  color={
-                    pnl.data?.unrealizedUsd == null
-                      ? undefined
-                      : pnl.data.unrealizedUsd >= 0
-                        ? theme.accent
-                        : theme.danger
-                  }
+                  value={pnl.isLoading ? '…' : unrealized == null ? '—' : signedUsd(unrealized)}
+                  color={unrealized == null ? undefined : unrealized >= 0 ? theme.accent : theme.danger}
                 />
                 <Stat label="You hold" value={usd(held.exitUsd)} />
               </>
@@ -122,7 +118,7 @@ export function FocusPanel({
                 />
               </>
             )}
-            <Stat label="ρ to SOL" value={rhoSol == null ? '—' : rhoSol.toFixed(2)} />
+            {asset.symbol !== 'SOL' && <Stat label="ρ to SOL" value={rhoSol == null ? '—' : rhoSol.toFixed(2)} />}
           </View>
           {c && (
             <Text style={s.muted}>
