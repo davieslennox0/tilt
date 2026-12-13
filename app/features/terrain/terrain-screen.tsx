@@ -39,6 +39,8 @@ import { useMarket } from './use-market'
 import { untilRollover, useLivePrices } from './use-live-prices'
 import { usePicks } from './use-picks'
 import { AssetSearch, ListedAsset } from './asset-search'
+import { Guide } from '@/features/guide/guide'
+import { useGuide } from '@/features/guide/use-guide'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
 import { TwapBanner, TwapConfirm } from '@/features/twap/twap-ui'
 import type { Card } from '@/features/copilot/copilot-types'
@@ -91,6 +93,7 @@ export function TerrainScreen({
   const [twapCard, setTwapCard] = useState<Card | null>(null)
   const [size, setSize] = useState({ w: 1, h: 1 })
   const { picks, add, remove } = usePicks()
+  const guide = useGuide()
   const isMarket = mode === 'market'
   const risk = useRisk(owner, tf)
   const market = useMarket(tf, isMarket, picks)
@@ -241,11 +244,16 @@ export function TerrainScreen({
           ) : (
             <Text style={s.muted}>Connect wallet</Text>
           )}
-          {owner && (
-            <Pressable onPress={onShowActivity} hitSlop={8}>
-              <Text style={s.navLink}>Activity ›</Text>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            {owner && (
+              <Pressable onPress={onShowActivity} hitSlop={8}>
+                <Text style={s.navLink}>Activity ›</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={guide.show} hitSlop={8}>
+              <Text style={s.navLink}>Guide ›</Text>
             </Pressable>
-          )}
+          </View>
         </View>
         {isMarket ? (
           <View style={{ alignItems: 'flex-end' }}>
@@ -404,6 +412,7 @@ export function TerrainScreen({
         rhoSol={selected != null && base ? base.rhoSol[selected] : null}
         onClose={() => setFocus(null)}
       />
+      {guide.open && <Guide onClose={guide.close} />}
       <AssetSearch
         visible={searching}
         onMap={onMap}
