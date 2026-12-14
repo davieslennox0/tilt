@@ -81,13 +81,22 @@ export function copilotRoutes(
     if (source === 'rules') proposals = focus == null ? ruleProposals(r, allow) : [focusProposal(r, focus)]
 
     const quote = async (mint: string, raw: bigint) => (deps.jup ? deps.jup.quote(mint, raw) : null)
-    const cards: Card[] = []
-    for (const p of proposals) {
-      const s = sanitize(p, r, allow)
-      if (!s) continue
-      const c = await enrich(s, r, allow, quote, source)
-      Card.parse(c) // spec schema: throws if the server built something malformed
-      if (!cards.some((x) => x.id === c.id)) cards.push(c)
+    const build = async (from: Proposal[], by: CardsResult['source']) => {
+      const cards: Card[] = []
+      for (const p of from) {
+        const s = sanitize(p, r, allow)
+        if (!s) continue
+        const c = await enrich(s, r, allow, quote, by)
+        Card.parse(c) // spec schema: throws if the server built something malformed
+        if (!cards.some((x) => x.id === c.id)) cards.push(c)
+      }
+      return cards
+    }
+    let cards = await build(proposals, source)
+    // the model sometimes sees nothing to do in a wallet that is nearly all one token; the rules decide that
+    if (!cards.length && source === 'llm') {
+      const ruled = await build(focus == null ? ruleProposals(r, allow) : [focusProposal(r, focus)], 'rules')
+      if (ruled.length) [cards, source, note] = [ruled, 'rules', 'llm_no_cards']
     }
     return {
       tf,

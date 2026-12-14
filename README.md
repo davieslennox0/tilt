@@ -4,6 +4,14 @@ Portfolio risk terrain for Solana Seeker. Monorepo: `app/` (Expo) and `server/` 
 
 Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex.tilt`, by Syketex Technologies.
 
+<p>
+  <img src="store-assets/screenshots/01-market.png" width="32%" alt="Market terrain">
+  <img src="store-assets/screenshots/02-portfolio.png" width="32%" alt="My portfolio with the Risk Dial and a hedge card">
+  <img src="store-assets/screenshots/04-focus.png" width="32%" alt="Focus mode on one asset">
+</p>
+
+[Website](https://pitchook.xyz) · [Download the APK](https://pitchook.xyz/tilt.apk) · [Submission notes](docs/submission.md)
+
 ## What it does
 
 1. **Connect** a wallet over Mobile Wallet Adapter; the backend scans native SOL, SPL and Token-2022 balances.
@@ -12,7 +20,7 @@ Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex
 4. **Render** it as a 3D terrain of candlesticks: each asset is one candle for the chosen window (open, high, low from CoinGecko OHLCV, close = live price, polled every 15 s) on one shared % scale. Ground height = volatility, body width = portfolio weight or pool depth, lines between candle tops where |ρ| > 0.5 (> 0.75 on 7d and 30d), a light beam over the window's three biggest movers, amber dot = US market closed. Tapping the US market pill shows only xStocks, each with an amber ring sized by its drift from CoinGecko's aggregated price. The Degen ↔ Defensive arc re-weights on-device from the cached covariance.
    - **Market map** works without a wallet: liquid xStocks and majors, plus up to 10 assets you add through **search** (any CoinGecko-listed Solana token with ≥ $25k of pool depth).
 5. **Copilot** (Cerebras `gpt-oss-120b`, strict JSON schema) proposes up to 3 hedge cards from an anonymised metric summary. The server validates and re-prices every card; the model never builds a transaction.
-6. **Swipe to review**: a confirm sheet shows each leg (amounts, minimum received, impact, slippage, route) with a countdown. Confirming signs exactly that build in one MWA session; an expired quote must be refreshed first. Thin exits become an app-driven TWAP with push reminders.
+6. **Swipe to review**: a confirm sheet shows each leg (amounts, minimum received, impact, slippage, route) with a countdown. Confirming signs exactly that build in one MWA session; an expired quote must be refreshed first. Thin exits become an app-driven TWAP, tracked in Activity.
 7. **Alerts**: every 60 s, watched wallets are checked for >30% pool-liquidity drops in 1h and xStock drift > 0.5%.
 
 ## Architecture
@@ -73,7 +81,23 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | GET | `/wallet/:pubkey/activity` | Built / executed / TWAP / alert history |
 | POST | `/alerts/register` · `/alerts/unregister` | Expo push token for a wallet |
 
-CoinGecko endpoints, purposes and TTLs: [`docs/coingecko-endpoints.md`](docs/coingecko-endpoints.md).
+## CoinGecko endpoints
+
+| Endpoint | What Tilt uses it for |
+|---|---|
+| `/ping` | API health check |
+| `/key` | Confirms plan and rate limit at boot |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Token metadata and top pools for wallets, the market map and search results |
+| `/onchain/networks/solana/tokens/{address}/pools` | Finds the deepest pool for each token, and the cleanest one to price it from |
+| `/onchain/simple/networks/solana/token_price/{addresses}` | Live candle close and holding prices, polled every 15 s |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/minute` | Candles and returns for 5m, 1h and 24h |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Candles and returns for 7d and 30d |
+| `/simple/price` | Aggregated xStock price, compared with the DEX price to detect drift |
+| `/coins/list` | Maps Solana mints to listed coins: search index and xStock registry |
+| `/coins/markets` | Orders the browse list by market cap |
+| `/onchain/wallets/{address}/pnl` | Average buy price and unrealized PnL of the asset in focus |
+
+Cache times: [`docs/coingecko-endpoints.md`](docs/coingecko-endpoints.md).
 
 ## Execution safety
 
