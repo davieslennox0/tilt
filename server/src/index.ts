@@ -51,6 +51,12 @@ await app.register(cors, {
 })
 
 rateLimit(app)
+// anything a route didn't handle is an upstream hiccup to the caller; the details stay in the log
+app.setErrorHandler((e: Error & { statusCode?: number }, req, reply) => {
+  const status = e.statusCode && e.statusCode < 500 ? e.statusCode : 502
+  if (status === 502) req.log.error(e)
+  return reply.code(status).send({ error: status === 502 ? 'upstream_error' : 'invalid_request' })
+})
 
 type KeyInfo = {
   plan: string
