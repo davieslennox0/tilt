@@ -4,13 +4,18 @@ import { Text } from '@/components/text'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/utils/ellipsify'
 import { theme } from '@/constants/theme'
+import { depth } from '@/features/terrain/asset-search'
 import { explain } from '@/features/net/errors'
 import { staleNote } from '@/features/net/stale'
 import { useWalletScan } from './use-wallet-scan'
 import type { Holding } from './scan-types'
 
 const usd = (n: number) =>
-  n >= 1000 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : `$${n.toFixed(n >= 1 ? 2 : 4)}`
+  n === 0
+    ? '$0.00'
+    : n >= 1000
+      ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+      : `$${n.toFixed(n >= 1 ? 2 : 4)}`
 
 export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => void }) {
   const { disconnect } = useMobileWallet()
@@ -23,9 +28,11 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
   return (
     <View style={s.screen}>
       <View style={s.header}>
-        <View>
+        <View style={{ flexShrink: 1 }}>
           <Text style={s.brand}>TILT</Text>
-          <Text style={s.muted}>{ellipsify(owner, 6)} · mainnet</Text>
+          <Text style={s.muted} numberOfLines={1}>
+            {ellipsify(owner, 4)}
+          </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {onBack && (
@@ -97,6 +104,9 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
   )
 }
 
+/** A stablecoin's deepest pool is often named after whatever trades against it, which says nothing about the holding. */
+const poolName = (h: Holding) => (h.pool?.name.startsWith(h.symbol) ? `${h.pool.name} · ` : '')
+
 function HoldingRow({ h }: { h: Holding }) {
   return (
     <Pressable style={s.row} onPress={() => h.pool && Linking.openURL(h.pool.url)}>
@@ -110,7 +120,7 @@ function HoldingRow({ h }: { h: Holding }) {
         </View>
         <Text style={s.muted} numberOfLines={1}>
           {h.amount.toLocaleString('en-US', { maximumFractionDigits: 4 })} ·{' '}
-          {h.pool ? `${h.pool.name} · ${usd(h.pool.reserveUsd)} depth` : 'no pool'}
+          {h.pool ? `${poolName(h)}${depth(h.pool.reserveUsd)} depth` : 'no pool'}
         </Text>
         {h.warning && (
           <Text style={s.warn} numberOfLines={2}>
@@ -138,7 +148,7 @@ function Chip({ label, tone, small }: { label: string; tone?: 'warn' | 'dark'; s
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg, paddingHorizontal: 16 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 12 },
   brand: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: 4 },
   muted: { color: theme.muted, fontSize: 12 },
   danger: { color: theme.danger, textAlign: 'center' },

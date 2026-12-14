@@ -8,6 +8,7 @@ import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
 import { rateLimit } from '../src/lib/rate-limit.js'
 import { TokenBucket } from '../src/lib/token-bucket.js'
+import { plain } from '../src/copilot/cards.js'
 import { optional } from '../src/routes/market.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
@@ -131,4 +132,11 @@ it('counts failed lookups, so a half-empty map is never served as fresh', async 
   expect(await optional(Promise.reject(new Error('down')), null, () => missed++)).toBeNull()
   expect(await optional(Promise.resolve(1), null, () => missed++)).toBe(1)
   expect(missed).toBe(1)
+})
+
+it('shows model text without field names or asset ids', () => {
+  const r = { assets: [{ symbol: 'SOL' }] } as never
+  expect(plain('A1 drives hhi 0.73; safe_sell_pct_of_position is 100, liquidity_health low', r)).toBe(
+    'SOL drives concentration 0.73; safe sell size (%) is 100, liquidity health low',
+  )
 })

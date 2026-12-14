@@ -176,7 +176,7 @@ Each card is one concrete rebalance:
 Priorities: concentration (one asset with a large weight), illiquid or draining positions (low liquidity_health, negative reserve_change_1h_pct), clusters of highly correlated volatile assets, and xStock drift. Never sell stablecoins into USDC. Prefer partial trims over full exits. If the portfolio is already defensive, return fewer cards or none.
 
 headline: at most 60 characters, imperative ("Trim BONK by 40% into USDC").
-why: one or two sentences, at most 200 characters, citing the numbers that justify it. No advice disclaimers.`
+why: one or two sentences, at most 160 characters, citing the numbers that justify it, in plain words for someone new to trading. Use symbols, never ids or field names from the data (no underscores, no "HHI"). No advice disclaimers.`
 
 /** `focus` is the one asset the user is looking at; the answer is then a single card about it. */
 export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowlist, focus?: number) {
@@ -197,6 +197,25 @@ export type QuoteFn = (mint: string, raw: bigint) => Promise<{ impact: number; o
 
 /** Tokens on each side of a card; every sell is paired with every buy. */
 export const MAX_SIDE = 2
+
+const PLAIN: [RegExp, string][] = [
+  [/safe_sell_pct_of_position/gi, 'safe sell size (%)'],
+  [/full_exit_impact_pct/gi, 'full exit impact (%)'],
+  [/reserve_change_1h_pct/gi, '1h pool change (%)'],
+  [/vol_annual_pct/gi, 'volatility (%)'],
+  [/(untracked_)?weight_pct/gi, 'weight (%)'],
+  [/xstock_drift_pct/gi, 'stock drift (%)'],
+  [/rho_to_sol/gi, 'correlation to SOL'],
+  [/\bhhi\b/gi, 'concentration'],
+]
+
+/** Model text in words a user knows: no metric field names, and symbols instead of asset ids. */
+export function plain(text: string, r: Pick<RiskResult, 'assets'>): string {
+  let t = text.trim()
+  for (const [from, to] of PLAIN) t = t.replace(from, to)
+  t = t.replace(/\bA(\d+)\b/g, (id, n) => r.assets[Number(n) - 1]?.symbol ?? id)
+  return t.replace(/([a-z0-9])_(?=[a-z0-9])/gi, '$1 ')
+}
 
 /** Turn model output (ids) into a validated action (mints). Returns null if nothing executable is left. */
 export function sanitize(
@@ -235,8 +254,8 @@ export function sanitize(
   for (const k of [...buys.keys()].slice(MAX_SIDE)) buys.delete(k)
   const tw = [...buys.values()].reduce((a, b) => a + b, 0)
   return {
-    headline: p.headline.trim().slice(0, 80),
-    why: p.why.trim().slice(0, 280),
+    headline: plain(p.headline, r).slice(0, 80),
+    why: plain(p.why, r).slice(0, 280),
     mode: p.mode,
     sells: [...sells].map(([i, pct]) => ({ i, pct: round(pct, 2) })),
     buys: [...buys].map(([key, w]) => ({ key, weight: round(w / tw, 4) })),

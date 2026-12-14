@@ -84,11 +84,14 @@ export function elevation(volAnn: number | null): number {
   return Math.sqrt(Math.min(Math.max(volAnn, 0), 4) / 4)
 }
 
+/** Smaller moves get no beam: a stablecoin's wobble is not news. */
+const MIN_BEAM = 0.001
+
 /** The n assets that moved most, either way, biggest first. */
 export function topMovers(changes: (number | null)[], n = 3): number[] {
   return changes
     .map((c, i) => ({ i, move: c == null ? 0 : Math.abs(c) }))
-    .filter((x) => x.move >= DOJI)
+    .filter((x) => x.move >= MIN_BEAM)
     .sort((a, b) => b.move - a.move)
     .slice(0, n)
     .map((x) => x.i)

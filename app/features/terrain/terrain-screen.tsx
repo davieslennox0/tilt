@@ -315,7 +315,9 @@ export function TerrainScreen({
         ) : !owner ? null : (
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.muted}>Projected vol</Text>
-            <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>{pct(view?.projected)}</Text>
+            <Text style={[s.vol, view && view.projected > 0.6 && { color: theme.warn }]}>
+              {pct(live.length ? view?.projected : null)}
+            </Text>
             {view && Math.abs(view.projected - view.current) > 0.005 && (
               <Text style={s.muted}>now {pct(view.current)}</Text>
             )}
@@ -414,7 +416,7 @@ export function TerrainScreen({
           <View style={s.chips} pointerEvents="box-none">
             <Text style={s.chip}>{r.label}</Text>
             {r.portfolio.betaToSol != null && <Text style={s.chip}>β SOL {r.portfolio.betaToSol.toFixed(2)}</Text>}
-            <Text style={s.chip}>Eff. N {r.portfolio.effectiveN.toFixed(1)}</Text>
+            {live.length > 0 && <Text style={s.chip}>Eff. N {r.portfolio.effectiveN.toFixed(1)}</Text>}
             {r.xstocks.some((x) => x.flagged) && (
               <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>xStock drift</Text>
             )}

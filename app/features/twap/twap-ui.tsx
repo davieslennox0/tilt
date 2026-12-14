@@ -114,7 +114,7 @@ export function TwapRow({ owner, t }: { owner: string; t: Twap }) {
             ? `Slice ${t.done + 1} is ready`
             : `Next slice in ${mins(t.nextAt - now)} min`}
       </Text>
-      {sign.error || cancel.error ? (
+      {t.status === 'active' && (sign.error || cancel.error) ? (
         <Text style={[s.muted, { color: theme.danger }]}>{explain((sign.error ?? cancel.error)?.message)}</Text>
       ) : null}
       {t.status === 'active' && (
@@ -147,12 +147,12 @@ export function TwapBanner({ owner, onOpen }: { owner: string; onOpen: () => voi
   const due = active.filter((t) => Date.now() >= t.nextAt - 30_000)
   return (
     <Pressable style={[s.banner, due.length > 0 && { borderColor: theme.warn }]} onPress={onOpen}>
-      <Text style={[s.bannerText, due.length > 0 && { color: theme.warn }]}>
+      <Text style={[s.bannerText, { flex: 1 }, due.length > 0 && { color: theme.warn }]} numberOfLines={1}>
         {due.length
           ? `TWAP slice ready to sign · ${due[0].headline}`
-          : `${active.length} TWAP plan${active.length > 1 ? 's' : ''} running`}{' '}
-        ›
+          : `${active.length} TWAP plan${active.length > 1 ? 's' : ''} running`}
       </Text>
+      <Text style={[s.bannerText, due.length > 0 && { color: theme.warn }]}>›</Text>
     </Pressable>
   )
 }
@@ -188,6 +188,8 @@ const s = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: theme.line, overflow: 'hidden' },
   fill: { height: 6, backgroundColor: theme.accent },
   banner: {
+    flexDirection: 'row',
+    gap: 8,
     marginHorizontal: 12,
     borderWidth: 1,
     borderColor: theme.line,
