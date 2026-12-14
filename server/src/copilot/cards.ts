@@ -239,7 +239,9 @@ export function sanitize(
   const soldMints = new Set([...sells.keys()].map((i) => r.assets[i].mint))
   const buys = new Map<string, number>()
   for (const b of p.buys) {
-    const key = [...allow.keys()].find((k) => k.toLowerCase() === b.asset.trim().toLowerCase())
+    const name = b.asset.trim().toLowerCase()
+    // the model sometimes answers with the symbol instead of the id
+    const key = [...allow].find(([k, v]) => k.toLowerCase() === name || v.symbol.toLowerCase() === name)?.[0]
     if (!key || !(b.weight > 0) || soldMints.has(allow.get(key)!.mint)) continue
     buys.set(key, (buys.get(key) ?? 0) + b.weight)
   }
@@ -253,8 +255,11 @@ export function sanitize(
   for (const k of [...sells.keys()].slice(MAX_SIDE)) sells.delete(k)
   for (const k of [...buys.keys()].slice(MAX_SIDE)) buys.delete(k)
   const tw = [...buys.values()].reduce((a, b) => a + b, 0)
+  // a title must never promise a trade that was dropped above
+  const changed = sells.size !== p.sells.length || buys.size !== p.buys.length
+  const title = `Trim ${[...sells].map(([i, pct]) => `${r.assets[i].symbol} by ${Math.round(pct)}%`).join(' and ')} into ${[...buys.keys()].map((k) => allow.get(k)?.symbol ?? k).join(' & ')}`
   return {
-    headline: plain(p.headline, r).slice(0, 80),
+    headline: (changed ? title : plain(p.headline, r)).slice(0, 80),
     why: plain(p.why, r).slice(0, 280),
     mode: p.mode,
     sells: [...sells].map(([i, pct]) => ({ i, pct: round(pct, 2) })),

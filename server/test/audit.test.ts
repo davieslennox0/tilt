@@ -9,7 +9,7 @@ import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
 import { rateLimit } from '../src/lib/rate-limit.js'
 import { TokenBucket } from '../src/lib/token-bucket.js'
-import { plain } from '../src/copilot/cards.js'
+import { plain, sanitize } from '../src/copilot/cards.js'
 import { optional } from '../src/routes/market.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
@@ -153,4 +153,30 @@ it('a simulation needs an address and exactly one of a card or a purchase', asyn
     const r = await app.inject({ method: 'POST', url: '/execute/simulate', payload: body })
     expect(r.statusCode).toBe(400)
   }
+})
+
+it('a card title only names trades the card makes', () => {
+  const r = { assets: [{ symbol: 'SPYx', mint: 'M1' }] } as never
+  const allow = new Map([
+    ['USDC', { mint: 'U', symbol: 'USDC', kind: 'usd' }],
+    ['GOLD', { mint: 'G', symbol: 'PAXG', kind: 'gold' }],
+  ]) as never
+  const card = (asset: string) =>
+    sanitize(
+      {
+        headline: 'Trim SPYx by 30% into USDC & PAXG',
+        why: '',
+        mode: 'instant',
+        sells: [{ asset: 'A1', pct: 30 }],
+        buys: [
+          { asset: 'USDC', weight: 0.5 },
+          { asset, weight: 0.5 },
+        ],
+      },
+      r,
+      allow,
+    )
+  expect(card('paxg')?.buys.map((b) => b.key)).toEqual(['USDC', 'GOLD'])
+  expect(card('paxg')?.headline).toBe('Trim SPYx by 30% into USDC & PAXG')
+  expect(card('DOGE')?.headline).toBe('Trim SPYx by 30% into USDC')
 })
