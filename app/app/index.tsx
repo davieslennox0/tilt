@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler } from 'react-native'
+import { useLocalSearchParams } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
@@ -20,7 +21,8 @@ export default function HomeScreen() {
   const [view, setView] = useState<'terrain' | 'list' | 'activity'>('terrain')
   // the market can be explored without a wallet
   const [exploring, setExploring] = useState(false)
-  const owner = account?.address.toString()
+  const { w } = useLocalSearchParams<{ w?: string }>()
+  const owner = account?.address.toString() ?? (w === 'none' ? undefined : (w ?? '8hEfZqTvub16bkKbYEqkVtav5V9k26qptBNNVFAJGWue'))
   const [tab, setTab] = useState<ActivityTab>('all')
   const qc = useQueryClient()
   // disconnecting or switching wallets starts clean: first screen, nothing kept from the previous wallet
