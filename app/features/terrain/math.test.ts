@@ -72,7 +72,7 @@ describe('encodings', () => {
   })
   it('picks the biggest movers either way and skips flat or unknown ones', () => {
     expect(topMovers([0.01, -0.2, null, 0.05, 0, 0.1])).toEqual([1, 5, 3])
-    expect(topMovers([null, 0, 0.02])).toEqual([2])
+    expect(topMovers([null, 0.0006, 0.02])).toEqual([2])
   })
   it('phone tilt moves the camera both ways, within limits', () => {
     expect(tiltOffset(0, 0)).toEqual({ theta: 0, phi: 0 })

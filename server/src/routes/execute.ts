@@ -16,6 +16,7 @@ import {
   MAX_CU,
   MAX_INSTANT_IMPACT,
   MAX_QUOTE_AGE_MS,
+  type Leg,
   planLegs,
   type Action,
   simFailure,
@@ -111,36 +112,35 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
   if (legs.length === 0) return { ok: false, status: 400, body: { error: 'nothing_to_execute', skipped } }
 
   const drift = await driftOf(deps.cg, registry, legs.flatMap((l) => [l.inputMint, l.outputMint]))
-  const built: BuiltLeg[] = []
   const errors: { inputMint: string; outputMint: string; error: string }[] = [
     ...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason })),
   ]
   let minContextSlot = 0
-  for (const leg of legs) {
-    const fail = (error: string) => errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
+  // legs don't depend on each other; side by side, the first one is still fresh when the last is ready
+  const buildLeg = async (leg: Leg): Promise<BuiltLeg | null> => {
+    const fail = (error: string) => {
+      errors.push({ inputMint: leg.inputMint, outputMint: leg.outputMint, error })
+      return null
+    }
     try {
       // 1. fresh quote right before building (never the cached one)
       const q = await jup.freshQuote(leg.inputMint, leg.amount, leg.outputMint)
       if (!q) {
-        fail('no_route')
-        continue
+        return fail('no_route')
       }
       if (q.impact > maxImpact) {
-        fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
-        continue
+        return fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
       }
       const gap = Math.max(...[leg.inputMint, leg.outputMint].map((m) => Math.abs(drift.get(m) ?? 0)))
       const slip = slippageBps(q.impact, gap)
-      // 2. build with that slippage; the build response re-prices the route too
+      // 2. build with that slippage. The build prices the route again, so its life counts from here
       const b = await jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
       if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
-        fail('quote_stale')
-        continue
+        return fail('quote_stale')
       }
       const broken = breaksCap(q.outAmount, b, slip)
       if (broken) {
-        fail(broken)
-        continue
+        return fail(broken)
       }
       // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
       const sim = await deps.rpc.call<{
@@ -151,12 +151,11 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
       ])
       if (sim.value.err) {
-        fail(simFailure(sim.value.err, sim.value.logs))
-        continue
+        return fail(simFailure(sim.value.err, sim.value.logs))
       }
       const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
       minContextSlot = Math.max(minContextSlot, sim.context.slot)
-      built.push({
+      return {
         inputMint: leg.inputMint,
         outputMint: leg.outputMint,
         inAmount: b.inAmount,
@@ -166,15 +165,16 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         slippageBps: slip,
         ...(driftBps(gap) ? { driftBps: driftBps(gap) } : {}),
         route: b.routePlan.map((r) => r.swapInfo.label),
-        quotedAt: q.quotedAt,
+        quotedAt: b.askedAt,
         lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,
         tx: toBase64(assemble(b, owner, cu)),
-      })
+      }
     } catch (e) {
       const m = (e as Error).message
-      fail(/^jupiter_build_failed/.test(m) ? m.slice(0, 160) : 'upstream_error')
+      return fail(/^jupiter_build_failed/.test(m) ? m.slice(0, 160) : 'upstream_error')
     }
   }
+  const built = (await Promise.all(legs.map(buildLeg))).filter((l) => l != null)
   if (built.length === 0) return { ok: false, status: 422, body: { error: 'no_leg_built', errors } }
   const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
   if (Date.now() > expiresAt) {

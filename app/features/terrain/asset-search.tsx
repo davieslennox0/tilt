@@ -17,8 +17,14 @@ export type ListedAsset = {
   reserveUsd: number
 }
 
-const depth = (n: number) =>
-  n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}K`
+export const depth = (n: number) =>
+  n >= 1e9
+    ? `$${(n / 1e9).toFixed(1)}B`
+    : n >= 1e6
+      ? `$${(n / 1e6).toFixed(1)}M`
+      : n >= 1e3
+        ? `$${Math.round(n / 1e3)}K`
+        : `$${Math.round(n)}`
 
 function useAssetSearch(q: string, enabled: boolean) {
   return useQuery({

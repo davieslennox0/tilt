@@ -18,7 +18,10 @@ export const BLOCKHASH_SLOTS_TO_EXPIRY = 50
 export const MAX_INSTANT_IMPACT = 0.03
 /** Left in the wallet for fees and token-account rent when selling SOL. */
 export const SOL_FEE_RESERVE_LAMPORTS = 20_000_000n
-export const MAX_LEGS = 10
+export const MAX_LEGS = 6
+/** Jupiter's suggested priority fee is often close to zero, and a swap that doesn't land in ~20 s is void. */
+export const MIN_CU_PRICE = 100_000n
+export const MAX_PRIORITY_LAMPORTS = 2_000_000n
 export const MAX_CU = 1_400_000
 
 /**
@@ -49,7 +52,7 @@ export function breaksCap(
 export function simFailure(err: unknown, logs: string[] | null = []): string {
   const e = typeof err === 'string' ? err : JSON.stringify(err)
   const log = (logs ?? []).join('\n')
-  if (/InsufficientFundsFor(Fee|Rent)|AccountNotFound/.test(e) || /insufficient lamports/i.test(log))
+  if (/InsufficientFundsFor(Fee|Rent)|InvalidAccountForFee|AccountNotFound/.test(e) || /insufficient lamports/i.test(log))
     return 'insufficient_sol'
   if (/"Custom":6001\b/.test(e) || /slippage/i.test(log)) return 'slippage_exceeded'
   if (/insufficient funds/i.test(log)) return 'insufficient_balance'
@@ -96,6 +99,7 @@ export function planLegs(
       if (amt > 0n) legs.push({ inputMint: s.mint, outputMint: b.mint, amount: amt })
     })
   }
+  for (const l of legs.slice(MAX_LEGS)) skipped.push({ mint: l.inputMint, reason: 'too_many_legs' })
   return { legs: legs.slice(0, MAX_LEGS), skipped }
 }
 
@@ -105,6 +109,19 @@ const toIx = (i: ApiInstruction) =>
     keys: i.accounts.map((a) => ({ pubkey: new PublicKey(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })),
     data: Buffer.from(i.data, 'base64'),
   })
+
+/** Jupiter's compute-unit price (micro-lamports) raised to the floor, with the whole fee capped at 0.002 SOL. */
+export function cuPrice(suggested: bigint, cuLimit: number): bigint {
+  const cap = (MAX_PRIORITY_LAMPORTS * 1_000_000n) / BigInt(cuLimit)
+  const p = suggested > MIN_CU_PRICE ? suggested : MIN_CU_PRICE
+  return p < cap ? p : cap
+}
+
+/** SetComputeUnitPrice is instruction 3, followed by a u64. */
+const suggestedPrice = (b: BuildResponse) => {
+  const d = b.computeBudgetInstructions.map((i) => Buffer.from(i.data, 'base64')).find((x) => x[0] === 3 && x.length === 9)
+  return d ? d.readBigUInt64LE(1) : 0n
+}
 
 /** Assemble an unsigned v0 transaction from a /build response with the given compute-unit limit. */
 export function assemble(b: BuildResponse, payer: string, cuLimit: number): VersionedTransaction {
@@ -123,7 +140,7 @@ export function assemble(b: BuildResponse, payer: string, cuLimit: number): Vers
   )
   const ixs = [
     ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit }),
-    ...b.computeBudgetInstructions.map(toIx),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: cuPrice(suggestedPrice(b), cuLimit) }),
     ...b.setupInstructions.map(toIx),
     toIx(b.swapInstruction),
     ...(b.cleanupInstruction ? [toIx(b.cleanupInstruction)] : []),

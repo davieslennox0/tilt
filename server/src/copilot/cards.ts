@@ -168,15 +168,15 @@ export type Proposal = LlmCards['cards'][number]
 export const SYSTEM_PROMPT = `You are Tilt's risk copilot for a Solana portfolio. You receive anonymised risk metrics and propose up to 3 hedge cards that reduce risk without gutting the portfolio.
 
 Each card is one concrete rebalance:
-- sells: assets from the "assets" list, by id (A1, A2, ...), with pct = percent of that position to sell (1-100).
-- buys: only from the allowed buy list, by its id, with weight = share of the proceeds (weights sum to 1).
+- sells: one or two assets from the "assets" list, by id (A1, A2, ...), with pct = percent of that position to sell (1-100).
+- buys: one or two, only from the allowed buy list, by its id, with weight = share of the proceeds (weights sum to 1).
 - mode: "twap" when a sell is larger than safe_sell_pct_of_position or liquidity_health is below 40; otherwise "instant".
 
 - numbers: every figure in headline and why must be copied from the data or be a pct you chose. Never calculate new ones, such as a weight after the trade.
 Priorities: concentration (one asset with a large weight), illiquid or draining positions (low liquidity_health, negative reserve_change_1h_pct), clusters of highly correlated volatile assets, and xStock drift. Never sell stablecoins into USDC. Prefer partial trims over full exits. If the portfolio is already defensive, return fewer cards or none.
 
 headline: at most 60 characters, imperative ("Trim BONK by 40% into USDC").
-why: one or two sentences, at most 200 characters, citing the numbers that justify it. No advice disclaimers.`
+why: one or two sentences, at most 160 characters, citing the numbers that justify it, in plain words for someone new to trading. Use symbols, never ids or field names from the data (no underscores, no "HHI"). No advice disclaimers.`
 
 /** `focus` is the one asset the user is looking at; the answer is then a single card about it. */
 export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowlist, focus?: number) {
@@ -194,6 +194,28 @@ export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowli
 // ---------------------------------------------------------------------------------
 
 export type QuoteFn = (mint: string, raw: bigint) => Promise<{ impact: number; outUsd: number } | null>
+
+/** Tokens on each side of a card; every sell is paired with every buy. */
+export const MAX_SIDE = 2
+
+const PLAIN: [RegExp, string][] = [
+  [/safe_sell_pct_of_position/gi, 'safe sell size (%)'],
+  [/full_exit_impact_pct/gi, 'full exit impact (%)'],
+  [/reserve_change_1h_pct/gi, '1h pool change (%)'],
+  [/vol_annual_pct/gi, 'volatility (%)'],
+  [/(untracked_)?weight_pct/gi, 'weight (%)'],
+  [/xstock_drift_pct/gi, 'stock drift (%)'],
+  [/rho_to_sol/gi, 'correlation to SOL'],
+  [/\bhhi\b/gi, 'concentration'],
+]
+
+/** Model text in words a user knows: no metric field names, and symbols instead of asset ids. */
+export function plain(text: string, r: Pick<RiskResult, 'assets'>): string {
+  let t = text.trim()
+  for (const [from, to] of PLAIN) t = t.replace(from, to)
+  t = t.replace(/\bA(\d+)\b/g, (id, n) => r.assets[Number(n) - 1]?.symbol ?? id)
+  return t.replace(/([a-z0-9])_(?=[a-z0-9])/gi, '$1 ')
+}
 
 /** Turn model output (ids) into a validated action (mints). Returns null if nothing executable is left. */
 export function sanitize(
@@ -227,10 +249,13 @@ export function sanitize(
     if (STABLE_MINTS.has(r.assets[i].mint) && buys.size === 1 && buys.has('USDC')) sells.delete(i)
   }
   if (sells.size === 0) return null
+  // more pairs than this can't be quoted, built and signed while the prices still hold
+  for (const k of [...sells.keys()].slice(MAX_SIDE)) sells.delete(k)
+  for (const k of [...buys.keys()].slice(MAX_SIDE)) buys.delete(k)
   const tw = [...buys.values()].reduce((a, b) => a + b, 0)
   return {
-    headline: p.headline.trim().slice(0, 80),
-    why: p.why.trim().slice(0, 280),
+    headline: plain(p.headline, r).slice(0, 80),
+    why: plain(p.why, r).slice(0, 280),
     mode: p.mode,
     sells: [...sells].map(([i, pct]) => ({ i, pct: round(pct, 2) })),
     buys: [...buys].map(([key, w]) => ({ key, weight: round(w / tw, 4) })),

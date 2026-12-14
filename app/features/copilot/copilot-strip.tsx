@@ -139,14 +139,14 @@ export function CopilotStrip({
             onPress={() => act(card)}
           >
             <View style={s.row}>
-              <Text style={s.headline} numberOfLines={1}>
+              <Text style={s.headline} numberOfLines={2}>
                 {card.headline}
               </Text>
               <Text style={[s.badge, card.mode === 'twap' && { color: theme.warn, borderColor: theme.warn }]}>
                 {card.mode === 'twap' ? 'TWAP' : 'Instant'}
               </Text>
             </View>
-            <Text style={s.why} numberOfLines={2}>
+            <Text style={s.why} numberOfLines={3}>
               {card.why}
             </Text>
             <Text style={s.legs} numberOfLines={1}>

@@ -27,6 +27,18 @@ Risk tools that cover this are built for desktop traders, not for a phone.
 - **Review, then sign.** Swipe right to see amounts, minimum received, impact, slippage and route. The user approves in their own wallet; Tilt never holds keys or funds.
 - **Large exits in slices.** Orders too big for the pool become a TWAP whose slices are each re-quoted and signed.
 
+## How CoinGecko data drives decisions
+
+Tilt doesn't just display CoinGecko data. Each of these numbers changes what the app does:
+
+| CoinGecko data | What Tilt computes | What it decides |
+|---|---|---|
+| Onchain OHLCV | Volatility, correlation, beta, covariance | Terrain height, which assets are linked, the Risk Dial's weights, and which holdings the copilot trims |
+| Pool reserves and volume | Exit value and liquidity health | What a holding counts for, and whether a sale goes out at once or in slices |
+| Pool reserves over time | Reserve change in the last hour | The liquidity score, which falls as a pool drains |
+| Aggregated price vs pool price | xStock drift | The ring on the map, and a wider slippage cap past 0.5% |
+| Token and pool lists | Deepest and cleanest pool per token | Which pool prices and charts each asset |
+
 ## CoinGecko endpoints used
 
 All calls go through our backend, which rate-limits and caches them. Purposes and cache times are in `docs/coingecko-endpoints.md`.
@@ -45,6 +57,10 @@ All calls go through our backend, which rate-limits and caches them. Purposes an
 | `/coins/markets` | Orders the browse list by market cap |
 | `/onchain/wallets/{address}/pnl` | Average buy price and unrealized PnL of the asset in focus |
 
+## Safety
+
+Every swap is re-quoted within 20 seconds of signing, capped on impact (3%) and slippage (3%), simulated, and returned unsigned. No keys ship in the app, and plans and activity are private to the phone that made them. Details are in the README.
+
 ## Tech stack
 
 - **App:** Expo SDK 58, React Native, react-three-fiber and three.js, Reanimated, TanStack Query, Solana Mobile Wallet Adapter
@@ -57,5 +73,5 @@ All calls go through our backend, which rate-limits and caches them. Purposes an
 - APK: https://pitchook.xyz/tilt.apk
 - Site: https://pitchook.xyz
 - Repo: https://github.com/davieslennox0/tilt _(currently private: make it public or give the judges access)_
-- Demo video: _to be added_
+- Demo video: _to be added_ (shot list: `docs/demo-video.md`)
 - Contact: davieslennox0@gmail.com

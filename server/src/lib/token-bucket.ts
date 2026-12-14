@@ -8,12 +8,15 @@ export class TokenBucket {
   private last: number
   private readonly ratePerMs: number
   private queue: Array<() => void> = []
+  private urgent: Array<() => void> = []
   private timer: NodeJS.Timeout | null = null
 
   constructor(
     readonly perMinute: number,
     readonly burst = Math.max(1, Math.ceil(perMinute / 10)),
     private readonly now: () => number = Date.now,
+    /** tokens only urgent callers may spend */
+    private readonly reserve = 0,
   ) {
     this.tokens = burst
     this.last = now()
@@ -26,37 +29,48 @@ export class TokenBucket {
     this.last = t
   }
 
+  private needed(urgent: boolean) {
+    return urgent ? 1 : 1 + this.reserve
+  }
+
   /** Non-blocking: take a token if one is available. */
-  tryTake(): boolean {
+  tryTake(urgent = false): boolean {
     this.refill()
-    if (this.tokens >= 1) {
+    if (this.tokens >= this.needed(urgent)) {
       this.tokens -= 1
       return true
     }
     return false
   }
 
-  /** Resolves when a token has been taken. FIFO. */
-  take(): Promise<void> {
-    if (this.queue.length === 0 && this.tryTake()) return Promise.resolve()
+  /** Resolves when a token has been taken. FIFO, with urgent callers ahead of everyone else. */
+  take(urgent = false): Promise<void> {
+    if (!this.urgent.length && (urgent || !this.queue.length) && this.tryTake(urgent)) return Promise.resolve()
     return new Promise((resolve) => {
-      this.queue.push(resolve)
+      ;(urgent ? this.urgent : this.queue).push(resolve)
+      if (urgent && this.timer) {
+        // the pending timer may be waiting for the larger, non-urgent amount
+        clearTimeout(this.timer)
+        this.timer = null
+      }
       this.schedule()
     })
   }
 
   get pending() {
-    return this.queue.length
+    return this.queue.length + this.urgent.length
   }
 
   private schedule() {
     if (this.timer) return
     this.refill()
-    const waitMs = this.tokens >= 1 ? 0 : Math.ceil((1 - this.tokens) / this.ratePerMs)
+    const need = this.needed(this.urgent.length > 0)
+    const waitMs = this.tokens >= need ? 0 : Math.ceil((need - this.tokens) / this.ratePerMs)
     this.timer = setTimeout(() => {
       this.timer = null
-      while (this.queue.length && this.tryTake()) this.queue.shift()!()
-      if (this.queue.length) this.schedule()
+      while (this.urgent.length && this.tryTake(true)) this.urgent.shift()!()
+      while (!this.urgent.length && this.queue.length && this.tryTake()) this.queue.shift()!()
+      if (this.pending) this.schedule()
     }, waitMs)
   }
 }
