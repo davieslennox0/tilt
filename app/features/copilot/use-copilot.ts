@@ -4,7 +4,7 @@ import { toByteArray } from 'react-native-quick-base64'
 import { useWallet } from '@/features/wallet/use-wallet'
 import { api } from '@/features/net/api'
 import type { Timeframe } from '@/features/terrain/risk-types'
-import type { BuildResult, Card, CardsResult } from './copilot-types'
+import type { BuildResult, Card, CardsResult, Simulation } from './copilot-types'
 
 /** With `mint`, one card about that holding only. */
 export function useCards(owner: string, tf: Timeframe, mint?: string) {
@@ -42,6 +42,21 @@ export function useBuild(owner: string, card: Card) {
       )
       return { ...b, signBy: signBy(b, asked) }
     },
+  })
+}
+
+/** Builds the card's exact transactions for any address and test-runs them. Kept only while the sheet is open. */
+export function useSimulation(owner: string, card: Card) {
+  return useQuery({
+    queryKey: ['simulate', owner, card.id],
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    queryFn: () =>
+      api<Simulation>(
+        '/execute/simulate',
+        card.buy ? { owner, buy: card.buy } : { owner, mode: card.mode, action: card.action },
+      ),
   })
 }
 

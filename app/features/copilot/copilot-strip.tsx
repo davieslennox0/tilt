@@ -7,6 +7,8 @@ import { font, theme } from '@/constants/theme'
 import type { Timeframe } from '@/features/terrain/risk-types'
 import type { Card } from './copilot-types'
 import { ConfirmSheet } from './confirm-sheet'
+import { SimulateSheet } from './simulate-sheet'
+import { useWatch } from '@/features/watch/watch'
 import { ExecResult, useCards } from './use-copilot'
 
 const THRESHOLD = 110
@@ -15,7 +17,7 @@ const FLICK = { distance: 30, velocity: 500 }
 
 /**
  * One hedge card at a time. Tap or swipe right to open the confirm sheet, swipe left to skip.
- * TWAP cards hand off to `onTwap`.
+ * TWAP cards hand off to `onTwap`. Every card can also be simulated, and in a viewed wallet that is all it does.
  */
 export function CopilotStrip({
   owner,
@@ -31,6 +33,8 @@ export function CopilotStrip({
 }) {
   const cards = useCards(owner, tf, mint)
   const [confirming, setConfirming] = useState<Card | null>(null)
+  const [simulating, setSimulating] = useState<Card | null>(null)
+  const readOnly = !!useWatch().watched
   const [skipped, setSkipped] = useState<string[]>([])
   const [toast, setToast] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null)
   const x = useRef(new Animated.Value(0)).current
@@ -48,7 +52,8 @@ export function CopilotStrip({
 
   const act = (c: Card) => {
     setToast(null)
-    if (c.mode === 'twap') onTwap?.(c)
+    if (readOnly) setSimulating(c)
+    else if (c.mode === 'twap') onTwap?.(c)
     else setConfirming(c)
     reset()
   }
@@ -127,7 +132,7 @@ export function CopilotStrip({
       <View style={s.under}>
         <Animated.Text style={[s.underText, { color: theme.danger, opacity: skipOpacity }]}>Skip</Animated.Text>
         <Animated.Text style={[s.underText, { color: theme.accent, opacity: goOpacity }]}>
-          {card.mode === 'twap' ? 'Schedule TWAP' : 'Review swap'}
+          {readOnly ? 'Simulate' : card.mode === 'twap' ? 'Schedule TWAP' : 'Review swap'}
         </Animated.Text>
       </View>
       <GestureDetector gesture={pan}>
@@ -149,9 +154,20 @@ export function CopilotStrip({
             <Text style={s.why} numberOfLines={3}>
               {card.why}
             </Text>
-            <Text style={s.legs} numberOfLines={1}>
-              Sell {sells} → {buys}
-            </Text>
+            <View style={s.row}>
+              <Text style={s.legs} numberOfLines={2}>
+                Sell {sells} → {buys}
+              </Text>
+              <Pressable
+                style={[s.simulate, readOnly && { backgroundColor: theme.accent }]}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityHint="Test-runs the real transaction. Nothing is signed or sent"
+                onPress={() => (setToast(null), setSimulating(card))}
+              >
+                <Text style={[s.simulateText, readOnly && { color: theme.bg }]}>Simulate</Text>
+              </Pressable>
+            </View>
             <View style={s.row}>
               <Text style={[s.stat, { color: theme.accent }]}>
                 Vol {card.est_vol_reduction_pct >= 0 ? '−' : '+'}
@@ -168,7 +184,10 @@ export function CopilotStrip({
       {toast ? (
         <Text style={[s.toast, toast.tone === 'bad' && { color: theme.danger }]}>{toast.text}</Text>
       ) : (
-        <Text style={s.hint}>Tap or swipe → to review · ← to skip</Text>
+        <Text style={s.hint}>Tap or swipe → to {readOnly ? 'simulate' : 'review'} · ← to skip</Text>
+      )}
+      {simulating && (
+        <SimulateSheet key={simulating.id} owner={owner} card={simulating} onClose={() => setSimulating(null)} />
       )}
       {confirming && (
         <ConfirmSheet
@@ -209,7 +228,9 @@ const s = StyleSheet.create({
     fontWeight: '700',
   },
   why: { color: theme.muted, fontSize: 12, lineHeight: 16 },
-  legs: { color: theme.text, fontSize: 12 },
+  legs: { color: theme.text, fontSize: 12, flex: 1 },
+  simulate: { borderWidth: 1, borderColor: theme.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  simulateText: { color: theme.accent, fontSize: 12, fontWeight: '800' },
   stat: { color: theme.text, fontSize: 12, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
   hint: { color: theme.muted, fontSize: 11, textAlign: 'center', marginTop: 4 },

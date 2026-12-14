@@ -8,6 +8,9 @@ export function small(n: number, digits: number): string {
     .replace(/\.$/, '')
 }
 
+/** Basis points as a percentage. */
+export const percent = (bps: number) => `${(bps / 100).toFixed(2)}%`
+
 /** Raw token units → readable amount, without going through a float until the end. */
 export function amount(raw: string, decimals: number | null | undefined): string {
   if (decimals == null) return `${raw} units of`

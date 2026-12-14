@@ -48,12 +48,15 @@ export function MarketStrip({
   assets,
   held,
   drift,
+  driftOnly,
   onSelect,
 }: {
   assets: MarketAsset[]
   held: Set<string>
-  /** when set, cards show the gap to CoinGecko's price instead of liquidity */
+  /** each stock's gap to CoinGecko's price; a gap past 0.5% replaces the liquidity line */
   drift?: Drift[]
+  /** show the gap on every card, however small */
+  driftOnly?: boolean
   onSelect: (mint: string) => void
 }) {
   return (
@@ -79,16 +82,18 @@ export function MarketStrip({
             {signedPct(a.change)}
           </Text>
           <Text style={s.small}>Vol {a.volAnn == null ? '—' : `${Math.round(a.volAnn * 100)}%`}</Text>
-          {drift ? (
-            <Text style={[s.small, { color: theme.warn }]}>
-              Drift {signedPct(drift.find((x) => x.mint === a.mint)?.drift ?? null)}
-            </Text>
-          ) : (
-            <Text style={s.small}>Liquidity {a.liquidity.score}</Text>
-          )}
+          <LastLine asset={a} drift={drift?.find((x) => x.mint === a.mint)} driftOnly={driftOnly} />
         </Pressable>
       )}
     />
+  )
+}
+
+function LastLine({ asset, drift, driftOnly }: { asset: MarketAsset; drift?: Drift; driftOnly?: boolean }) {
+  return driftOnly || drift?.flagged ? (
+    <Text style={[s.small, { color: theme.warn }]}>Drift {signedPct(drift?.drift ?? null)}</Text>
+  ) : (
+    <Text style={s.small}>Liquidity {asset.liquidity.score}</Text>
   )
 }
 

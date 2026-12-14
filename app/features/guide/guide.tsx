@@ -34,7 +34,7 @@ const STEPS: { title: string; body: string; art?: React.ReactNode }[] = [
   },
   {
     title: 'Your portfolio',
-    body: 'Connect a wallet to see your own holdings this way, with suggestions for lowering risk. Swipe a suggestion right to review it. Nothing is traded until you approve it in your wallet.',
+    body: 'Connect a wallet to see your own holdings this way, with suggestions for lowering risk. Swipe a suggestion right to review it, or tap Simulate to test-run the real transaction for free. Nothing is traded until you approve it in your wallet. No wallet handy? View any address, read-only.',
   },
 ]
 

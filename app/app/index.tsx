@@ -8,6 +8,7 @@ import { ConnectScreen } from '@/features/scan/connect-screen'
 import { ScanScreen } from '@/features/scan/scan-screen'
 import { TerrainBoundary } from '@/features/terrain/terrain-boundary'
 import { ActivityScreen, ActivityTab } from '@/features/activity/activity-screen'
+import { useWatch, WatchProvider } from '@/features/watch/watch'
 import { useNotificationTaps, usePushRegistration } from '@/features/push/use-push-registration'
 
 // three.js and expo-gl load only when the terrain is opened, so a GL failure can't stop the app opening.
@@ -17,10 +18,21 @@ const TerrainScreen = React.lazy(() =>
 
 export default function HomeScreen() {
   const { account } = useMobileWallet()
+  const own = account?.address.toString()
+  return (
+    <WatchProvider own={own}>
+      <Home own={own} />
+    </WatchProvider>
+  )
+}
+
+function Home({ own }: { own?: string }) {
+  const { watched, stop } = useWatch()
   const [view, setView] = useState<'terrain' | 'list' | 'activity'>('terrain')
   // the market can be explored without a wallet
   const [exploring, setExploring] = useState(false)
-  const owner = account?.address.toString()
+  // everything on screen follows this address; only the connected one can sign
+  const owner = watched ?? own
   const [tab, setTab] = useState<ActivityTab>('all')
   const qc = useQueryClient()
   // disconnecting or switching wallets starts clean: first screen, nothing kept from the previous wallet
@@ -35,18 +47,20 @@ export default function HomeScreen() {
     setView('terrain')
     setExploring(false)
   }, [owner, qc])
-  // back returns to the map, then (without a wallet) to the connect screen, and only then leaves Tilt
-  const inner = owner ? view !== 'terrain' : exploring
+  // back returns to the map, then ends viewing or exploring, and only then leaves Tilt
+  const onMap = !owner || view === 'terrain'
+  const inner = !onMap || !!watched || (!owner && exploring)
   useEffect(() => {
     if (!inner) return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setView('terrain')
-      setExploring(false)
+      if (!onMap) setView('terrain')
+      else if (watched) stop()
+      else setExploring(false)
       return true
     })
     return () => sub.remove()
-  }, [inner])
-  const pushToken = usePushRegistration(owner)
+  }, [inner, onMap, watched, stop])
+  const pushToken = usePushRegistration(own)
   useNotificationTaps(
     useCallback((data: Record<string, unknown>) => {
       setTab(data.type === 'twap' ? 'twap' : data.type === 'alert' ? 'alerts' : 'all')

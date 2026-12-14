@@ -4,11 +4,9 @@ import { Text } from '@/components/text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import { explain } from '@/features/net/errors'
-import { amount } from './format'
+import { amount, percent } from './format'
 import type { Card } from './copilot-types'
 import { ExecResult, useBuild, useSendBuild } from './use-copilot'
-
-const percent = (bps: number) => `${(bps / 100).toFixed(2)}%`
 
 /** Shows exactly what will be signed. Nothing opens the wallet until Confirm is pressed on an unexpired quote. */
 export function ConfirmSheet({
