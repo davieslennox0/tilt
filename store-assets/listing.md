@@ -1,43 +1,49 @@
-# Tilt: Solana dApp Store listing (v1.0.0)
+# Solana dApp Store listing
 
-**App name:** Tilt
-**Publisher:** Syketex Technologies
-**Package:** com.syketex.tilt · versionName 1.0.0 · versionCode 1
-**Category:** Finance
-**Website:** https://pitchook.xyz · **Terms:** https://pitchook.xyz/terms · **Privacy:** https://pitchook.xyz/privacy
-**Assets:** `icon-512.png` (512×512, no alpha), `banner-1200x600.png`, `screenshots/*.png` (from `capture-screenshots.sh`)
+| Field | Value |
+|---|---|
+| App name | Tilt |
+| Package | `com.syketex.tilt` |
+| Version | 1.0.4 (version code 4) |
+| Publisher | Syketex Technologies |
+| Category | Finance |
+| Website | https://pitchook.xyz |
+| Terms | https://pitchook.xyz/terms |
+| Privacy | https://pitchook.xyz/privacy |
+| Support | davieslennox0@gmail.com |
+| Icon | `store-assets/icon-512.png` (512×512, no transparency) |
+| Banner | `store-assets/banner-1200x600.png` |
+| Screenshots | `store-assets/screenshots/` |
 
-## Short description (≤ 80 chars)
+## Short description
 
-Your Solana portfolio as 3D risk terrain. Spot hidden risk, swipe to hedge.
+See your Solana portfolio as risk terrain. Swipe to hedge.
 
-<!-- 75 characters -->
+## Full description
 
-## Long description
+Tilt turns your Solana tokens and tokenized stocks into a live 3D landscape of risk.
 
-Tilt shows you the risk you're actually holding.
+Each asset is a candlestick. The ground rises under the ones whose price swings the most, and lines join assets that move together. Pick a range from 5 minutes to 30 days.
 
-Connect your wallet and Tilt scans every token in it: majors, long-tail micro-caps, and tokenized stocks (xStocks), including Token-2022 assets. It pulls market and onchain DEX data and turns your portfolio into a 3D risk terrain you control with one thumb.
+- **Explore the market** without a wallet, and search for any listed Solana token or stock.
+- **Focus on one asset** to see its recent candles, volatility, pool depth, and what selling $100, $1K or $10K would cost.
+- **Turn the Risk Dial** from Degen to Defensive and watch your portfolio's terrain and projected volatility change.
+- **Swipe to hedge.** Tilt suggests trades that lower your risk. You see the amounts, the minimum you'll receive, price impact, slippage and route, then approve in your own wallet.
+- **Sell big positions in slices**, so you don't move a thin pool's price against yourself.
+- **See stock drift.** When the US market is closed, check how far each tokenized stock trades from its reference price.
 
-• Risk terrain: each holding is a node. Height is volatility, size is weight, colour is liquidity health, and glowing tethers connect tokens that move together. Switch between 5m, 1h, 24h, 7d and 30d.
-• Exit value, not just price: every position is valued at what you could actually sell it for, based on pool depth and live Jupiter quotes. Thin pools and spam airdrops stop inflating your balance.
-• Correlation and concentration: see correlations against BTC and SOL, your portfolio's beta to SOL, and a concentration score.
-• Liquidity health: a 0–100 score per position, the largest order you can make with under 1% price impact, and alerts when a pool's liquidity drops sharply.
-• xStock drift: Tilt compares tokenized-stock pool prices with the aggregated market price and flags drift, including outside US market hours.
-• Defensive slider: drag from Degen to Defensive and watch the terrain flatten as projected volatility falls, with haptic feedback as you cross risk zones.
-• Hedge cards: an AI copilot suggests one to three concrete hedges with estimated price impact and volatility reduction. Swipe right to review, swipe left to dismiss.
-• Smart execution: normal exits go through Jupiter in a single wallet prompt. Exits too large for the pool are split into a time-weighted (TWAP) order with progress tracking.
+Tilt never holds your keys or funds. Every swap is priced again right before you sign and tested before it's offered.
 
-Non-custodial: Tilt never holds your funds or keys. You review and sign every transaction in your own wallet through Mobile Wallet Adapter. No account, no KYC.
+Suggestions are generated from market data and aren't financial advice. Tokens can lose value.
 
-Tilt provides information, not financial advice. Digital assets are volatile; check every transaction before signing.
+## What's new in 1.0.4
 
-## What's New in 1.0.0
+- Hedge cards sit right under the Risk Dial.
+- Tap "US market" for stock drift rings.
+- Move the map with one hand: drag, zoom buttons, or tilt the phone.
+- Faster swap quotes, and clearer messages when something goes wrong.
+- If market data is down, Tilt shows the last known map with its time.
 
-First release of Tilt for Solana Seeker:
-• 3D risk terrain across 5m, 1h, 24h, 7d and 30d
-• Liquidation-adjusted exit values and liquidity health for every token
-• Correlation matrix, SOL beta and concentration score
-• xStock drift detection with market-hours awareness
-• AI hedge cards with one-swipe execution through Jupiter, including TWAP for thin pools
-• Push alerts for liquidity drops and xStock drift
+## Permissions
+
+Internet, network state and vibration. Nothing else is requested.
