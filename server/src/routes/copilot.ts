@@ -15,6 +15,7 @@ import {
   LLM_SCHEMA,
   LlmCards,
   Proposal,
+  lowersRisk,
   ruleProposals,
   sanitize,
   summarize,
@@ -88,9 +89,11 @@ export function copilotRoutes(
         if (!s) continue
         const c = await enrich(s, r, allow, quote, by)
         Card.parse(c) // spec schema: throws if the server built something malformed
+        // with one asset in focus the user asked for exactly this trade, so it is shown with its real effect
+        if (focus == null && !lowersRisk(c)) continue
         if (!cards.some((x) => x.id === c.id)) cards.push(c)
       }
-      return cards
+      return cards.slice(0, 3)
     }
     let cards = await build(proposals, source)
     // the model sometimes sees nothing to do in a wallet that is nearly all one token; the rules decide that

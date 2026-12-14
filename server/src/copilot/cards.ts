@@ -239,7 +239,9 @@ export function sanitize(
   const soldMints = new Set([...sells.keys()].map((i) => r.assets[i].mint))
   const buys = new Map<string, number>()
   for (const b of p.buys) {
-    const key = [...allow.keys()].find((k) => k.toLowerCase() === b.asset.trim().toLowerCase())
+    const name = b.asset.trim().toLowerCase()
+    // the model sometimes answers with the symbol instead of the id
+    const key = [...allow].find(([k, v]) => k.toLowerCase() === name || v.symbol.toLowerCase() === name)?.[0]
     if (!key || !(b.weight > 0) || soldMints.has(allow.get(key)!.mint)) continue
     buys.set(key, (buys.get(key) ?? 0) + b.weight)
   }
@@ -253,8 +255,11 @@ export function sanitize(
   for (const k of [...sells.keys()].slice(MAX_SIDE)) sells.delete(k)
   for (const k of [...buys.keys()].slice(MAX_SIDE)) buys.delete(k)
   const tw = [...buys.values()].reduce((a, b) => a + b, 0)
+  // a title must never promise a trade that was dropped above
+  const changed = sells.size !== p.sells.length || buys.size !== p.buys.length
+  const title = `Trim ${[...sells].map(([i, pct]) => `${r.assets[i].symbol} by ${Math.round(pct)}%`).join(' and ')} into ${[...buys.keys()].map((k) => allow.get(k)?.symbol ?? k).join(' & ')}`
   return {
-    headline: plain(p.headline, r).slice(0, 80),
+    headline: (changed ? title : plain(p.headline, r)).slice(0, 80),
     why: plain(p.why, r).slice(0, 280),
     mode: p.mode,
     sells: [...sells].map(([i, pct]) => ({ i, pct: round(pct, 2) })),
@@ -457,5 +462,22 @@ export function ruleProposals(r: RiskResult, allow: Allowlist): Proposal[] {
       })
     }
   }
-  return out.slice(0, 3)
+
+  // a small but wild holding can carry most of the risk
+  const risk = (x: (typeof risky)[number]) => x.w * (x.a.volAnn ?? 0)
+  const total = risky.reduce((s, x) => s + risk(x), 0)
+  const wild = [...risky].sort((x, y) => risk(y) - risk(x))[0]
+  if (wild && wild.i !== top?.i && wild.i !== thin?.i && risk(wild) > 0.25 * total) {
+    out.push({
+      headline: `Trim ${wild.a.symbol} by 50% into USDC`,
+      why: `${wild.a.symbol} is only ${Math.round(wild.w * 100)}% of the portfolio, but at ${Math.round((wild.a.volAnn ?? 0) * 100)}% volatility it drives much of the risk.`,
+      sells: [{ asset: id(wild.i), pct: 50 }],
+      buys: [{ asset: 'USDC', weight: 1 }],
+      mode: 'instant',
+    })
+  }
+  return out.slice(0, 4)
 }
+
+/** A hedge has to lower the portfolio's volatility. Selling the calm part of a wild wallet does the opposite. */
+export const lowersRisk = (c: Pick<Card, 'est_vol_reduction_pct'>) => c.est_vol_reduction_pct > 0

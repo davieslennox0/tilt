@@ -116,6 +116,8 @@ export function TerrainScreen({
     if (!isMarket) return r?.assets ?? []
     return (market.data?.assets ?? []).filter((a) => filter === 'all' || a.kind === filter)
   }, [isMarket, filter, r, market.data])
+  /** the wallet's stock furthest from CoinGecko's price, when that gap is worth knowing about */
+  const drifted = r?.xstocks.filter((x) => x.flagged).sort((p, q) => Math.abs(q.drift ?? 0) - Math.abs(p.drift ?? 0))[0]
   const old = staleNote(!!map?.stale || query.isRefetchError, map?.computedAt)
   const held = useMemo(() => new Set(r?.assets.map((a) => a.mint)), [r])
   const onMap = useMemo(() => new Set(market.data?.assets.map((a) => a.mint)), [market.data])
@@ -407,11 +409,18 @@ export function TerrainScreen({
           <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />
         )}
         {!isMarket && owner && !focused && (
-          <Pressable style={s.viewing} hitSlop={8} accessibilityRole="button" onPress={choose}>
-            <Text style={[s.chip, { color: theme.accent, borderColor: theme.accent }]}>
-              {watched ? `Viewing ${ellipsify(watched, 4)} · Change ›` : 'View any wallet ›'}
-            </Text>
-          </Pressable>
+          <View style={s.viewing} pointerEvents="box-none">
+            <Pressable hitSlop={8} accessibilityRole="button" onPress={choose}>
+              <Text style={[s.chip, { color: theme.accent, borderColor: theme.accent }]}>
+                {watched ? `Viewing ${ellipsify(watched, 4)} · Change ›` : 'View any wallet ›'}
+              </Text>
+            </Pressable>
+            {drifted && (
+              <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>
+                {drifted.symbol} drift {signedPct(drifted.drift)}
+              </Text>
+            )}
+          </View>
         )}
         {nodes.length > 0 && (
           <View style={[s.notices, !isMarket && !focused && { top: 36 }]} pointerEvents="none">
@@ -438,14 +447,6 @@ export function TerrainScreen({
             <Text style={s.chip}>{r.label}</Text>
             {r.portfolio.betaToSol != null && <Text style={s.chip}>β SOL {r.portfolio.betaToSol.toFixed(2)}</Text>}
             {live.length > 0 && <Text style={s.chip}>Eff. N {r.portfolio.effectiveN.toFixed(1)}</Text>}
-            {r.xstocks
-              .filter((x) => x.flagged)
-              .slice(0, 2)
-              .map((x) => (
-                <Text key={x.mint} style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>
-                  {x.symbol} drift {signedPct(x.drift)}
-                </Text>
-              ))}
             {r.other.count + r.dust.count > 0 && (
               <Pressable onPress={onShowList}>
                 <Text style={s.chip}>+{r.other.count + r.dust.count} other / dust ›</Text>
@@ -541,7 +542,7 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   spinner: { position: 'absolute', top: 8, right: 16 },
   notices: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center', gap: 6 },
-  viewing: { position: 'absolute', top: 6, left: 12 },
+  viewing: { position: 'absolute', top: 6, left: 12, right: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   search: { backgroundColor: theme.accent, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   searchText: { color: theme.bg, fontSize: 13, fontWeight: '800' },

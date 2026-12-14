@@ -46,17 +46,14 @@ export function useBuild(owner: string, card: Card) {
 }
 
 /** Builds the card's exact transactions for any address and test-runs them. Kept only while the sheet is open. */
-export function useSimulation(owner: string, card: Card) {
+export function useSimulation(owner: string, card: Card, mode: Card['mode']) {
   return useQuery({
-    queryKey: ['simulate', owner, card.id],
+    queryKey: ['simulate', owner, card.id, mode],
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     queryFn: () =>
-      api<Simulation>(
-        '/execute/simulate',
-        card.buy ? { owner, buy: card.buy } : { owner, mode: card.mode, action: card.action },
-      ),
+      api<Simulation>('/execute/simulate', card.buy ? { owner, buy: card.buy } : { owner, mode, action: card.action }),
   })
 }
 
