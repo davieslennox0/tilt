@@ -3,7 +3,7 @@ import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { CoinGeckoError } from '../src/coingecko/client.js'
 import { executeRoutes } from '../src/routes/execute.js'
-import { breaksCap, cuPrice, simFailure } from '../src/execute/build.js'
+import { breaksCap, cuPrice, simFailure, defaultAccount, sellFrom } from '../src/execute/build.js'
 import { impactOf } from '../src/jupiter/client.js'
 import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
@@ -13,7 +13,7 @@ import { lowersRisk, plain, ruleProposals, sanitize } from '../src/copilot/cards
 import { optional } from '../src/routes/market.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
-import { mergeHoldings, spendable, WSOL_MINT } from '../src/solana/rpc.js'
+import { mergeHoldings, spendable, TOKEN_2022_PROGRAM, WSOL_MINT } from '../src/solana/rpc.js'
 import { ActivityLog } from '../src/store/activity.js'
 import { TwapStore } from '../src/store/twap.js'
 
@@ -44,6 +44,26 @@ describe('swap guards', () => {
     const h = mergeHoldings(100, [{ a: acc, program: 'spl' }])
     expect(h[0].raw).toBe('107')
     expect(spendable(h).get(WSOL_MINT)).toBe(100n)
+  })
+  it('sells from the account that holds the token, when that is not the default one', () => {
+    const owner = 'haqq6qnVBCZt97amh9VUFZRFCkD6NJxoYifacCuqqqq'
+    const mint = '7bgbrrWufnVhng6odwrBqq2bmopCF1JjQcDTBqfWpump'
+    const acc = (pubkey: string, amount: string, state = 'initialized') => ({
+      a: { pubkey, account: { data: { parsed: { info: { mint, state, tokenAmount: { amount, decimals: 6, uiAmountString: '0' } } } } } },
+      program: 'token2022' as const,
+    })
+    const std = defaultAccount(owner, mint, TOKEN_2022_PROGRAM)
+    const [h] = mergeHoldings(0, [acc(std, '5'), acc('other', '9'), acc('locked', '50', 'frozen')])
+    expect(h.raw).toBe('64')
+    expect(spendable([h]).get(mint)).toBe(9n)
+    const ix = (...keys: string[]) => ({ programId: 'p', data: '', accounts: keys.map((pubkey) => ({ pubkey, isSigner: false, isWritable: true })) })
+    const b = { swapInstruction: ix(owner, std, 'pool'), setupInstructions: [ix(std), ix('usdc')] }
+    const out = sellFrom(b, owner, h)
+    expect(out.swapInstruction.accounts.map((a) => a.pubkey)).toEqual([owner, 'other', 'pool'])
+    expect(out.setupInstructions).toHaveLength(1)
+    const [usual] = mergeHoldings(0, [acc(std, '5')])
+    expect(sellFrom(b, owner, usual)).toBe(b)
+    expect(spendable(mergeHoldings(0, [acc(std, '5', 'frozen')])).get(mint)).toBe(0n)
   })
 })
 

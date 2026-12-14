@@ -19,6 +19,7 @@ import {
   MAX_QUOTE_AGE_MS,
   type Leg,
   planLegs,
+  sellFrom,
   type Action,
   SOL_FEE_RESERVE_LAMPORTS,
   simFailure,
@@ -140,7 +141,11 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
       const gap = Math.max(...[leg.inputMint, leg.outputMint].map((m) => Math.abs(drift.get(m) ?? 0)))
       const slip = slippageBps(q.impact, gap)
       // 2. build with that slippage. The build prices the route again, so its life counts from here
-      const b = await jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
+      const b = sellFrom(
+        await jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip }),
+        owner,
+        raw.find((h) => h.mint === leg.inputMint),
+      )
       if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
         return fail('quote_stale')
       }

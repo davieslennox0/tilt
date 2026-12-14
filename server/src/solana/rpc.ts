@@ -12,12 +12,15 @@ export type RawHolding = {
   accounts: number
   /** SOL only: lamports outside wSOL accounts, which is what a swap can spend */
   nativeRaw?: string
+  /** tokens only: the fullest account that isn't frozen. A swap spends from one account, so this is what it can sell */
+  from?: { account: string; raw: string }
 }
 
 type ParsedTokenAccount = {
+  pubkey?: string
   account: {
     data: {
-      parsed: { info: { mint: string; tokenAmount: { amount: string; decimals: number; uiAmountString: string } } }
+      parsed: { info: { mint: string; state?: string; tokenAmount: { amount: string; decimals: number; uiAmountString: string } } }
     }
   }
 }
@@ -94,9 +97,9 @@ export class SolanaRpc {
   }
 }
 
-/** What a swap can sell, per mint. Wrapped SOL is left out: Jupiter wraps native SOL itself. */
+/** What a swap can sell, per mint: one account's balance. Wrapped SOL is left out: Jupiter wraps native SOL itself. */
 export const spendable = (raw: RawHolding[]) =>
-  new Map(raw.map((h) => [h.mint, BigInt(h.mint === WSOL_MINT ? (h.nativeRaw ?? '0') : h.raw)]))
+  new Map(raw.map((h) => [h.mint, BigInt(h.mint === WSOL_MINT ? (h.nativeRaw ?? '0') : (h.from?.raw ?? '0'))]))
 
 export function mergeHoldings(
   lamports: number,
@@ -115,14 +118,16 @@ export function mergeHoldings(
     })
   }
   for (const { a, program } of accounts) {
-    const { mint, tokenAmount } = a.account.data.parsed.info
+    const { mint, tokenAmount, state } = a.account.data.parsed.info
     if (tokenAmount.amount === '0') continue
+    const from = state === 'frozen' ? undefined : { account: a.pubkey ?? '', raw: tokenAmount.amount }
     const prev = map.get(mint)
     if (prev) {
       // wSOL token accounts fold into the native SOL position.
       prev.raw = (BigInt(prev.raw) + BigInt(tokenAmount.amount)).toString()
       prev.uiAmount = Number(prev.raw) / 10 ** prev.decimals
       prev.accounts++
+      if (from && BigInt(from.raw) > BigInt(prev.from?.raw ?? '0')) prev.from = from
     } else {
       map.set(mint, {
         mint,
@@ -131,6 +136,7 @@ export function mergeHoldings(
         decimals: tokenAmount.decimals,
         uiAmount: Number(tokenAmount.uiAmountString),
         accounts: 1,
+        ...(from ? { from } : {}),
       })
     }
   }

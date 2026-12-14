@@ -9,7 +9,7 @@ import {
 import bs58 from 'bs58'
 import type { ApiInstruction, BuildResponse } from '../jupiter/client.js'
 import { DRIFT_THRESHOLD } from '../risk/xstock.js'
-import { WSOL_MINT } from '../solana/rpc.js'
+import { type RawHolding, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WSOL_MINT } from '../solana/rpc.js'
 
 /** Quotes older than this are never built. Blockhash expiry is set to match (~50 slots ≈ 20 s). */
 export const MAX_QUOTE_AGE_MS = 20_000
@@ -101,6 +101,34 @@ export function planLegs(
   }
   for (const l of legs.slice(MAX_LEGS)) skipped.push({ mint: l.inputMint, reason: 'too_many_legs' })
   return { legs: legs.slice(0, MAX_LEGS), skipped }
+}
+
+const ATA_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+/** The wallet's default account for a token. */
+export const defaultAccount = (owner: string, mint: string, program: string) =>
+  PublicKey.findProgramAddressSync(
+    [new PublicKey(owner).toBuffer(), new PublicKey(program).toBuffer(), new PublicKey(mint).toBuffer()],
+    ATA_PROGRAM,
+  )[0].toBase58()
+
+/**
+ * Jupiter always sells from the wallet's default token account. Some tokens sit in another account of the same
+ * wallet, where that swap fails, so point it at the account that holds them.
+ */
+export function sellFrom<B extends Pick<BuildResponse, 'swapInstruction' | 'setupInstructions'>>(b: B, owner: string, h?: RawHolding): B {
+  if (!h?.from?.account || h.mint === WSOL_MINT) return b
+  const { account } = h.from
+  const std = defaultAccount(owner, h.mint, h.program === 'token2022' ? TOKEN_2022_PROGRAM : TOKEN_PROGRAM)
+  if (account === std) return b
+  return {
+    ...b,
+    // no need to open the default account either
+    setupInstructions: b.setupInstructions.filter((i) => !i.accounts.some((a) => a.pubkey === std)),
+    swapInstruction: {
+      ...b.swapInstruction,
+      accounts: b.swapInstruction.accounts.map((a) => (a.pubkey === std ? { ...a, pubkey: account } : a)),
+    },
+  }
 }
 
 const toIx = (i: ApiInstruction) =>
