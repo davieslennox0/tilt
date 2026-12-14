@@ -2,24 +2,8 @@ name: focus-smoke
 on: { push: { branches: [focus-smoke] } }
 env: { EXPO_PUBLIC_API_URL: https://api.pitchook.xyz, EXPO_PUBLIC_APP_URI: https://pitchook.xyz, NODE_ENV: production }
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: actions/cache@v4
-        with: { path: "~/.gradle/caches", key: "gradle-${{ hashFiles('app/package-lock.json') }}" }
-      - run: cd app && npm ci --include=dev --no-fund --no-audit && npx tsc --noEmit && npx expo prebuild -p android --no-install
-      - run: cd app && ./android/gradlew -p android assembleRelease --build-cache --no-daemon --console=plain -PreactNativeArchitectures=x86_64 | tail -15 && cp android/app/build/outputs/apk/release/app-release.apk ../d.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: test-apk, path: d.apk, if-no-files-found: error, retention-days: 3 }
   test:
-    needs: build
-    strategy: { fail-fast: false, matrix: { mode: [small, shots-a, shots-b] } }
+    strategy: { fail-fast: false, matrix: { mode: [shots-a, shots-b, shots-c, shots-d] } }
     env: { MODE: "${{ matrix.mode }}" }
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
@@ -27,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: test-apk }
+        with: { name: test-apk, run-id: 49337386049, github-token: "${{ github.token }}" }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
