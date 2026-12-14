@@ -52,7 +52,7 @@ export function breaksCap(
 export function simFailure(err: unknown, logs: string[] | null = []): string {
   const e = typeof err === 'string' ? err : JSON.stringify(err)
   const log = (logs ?? []).join('\n')
-  if (/InsufficientFundsFor(Fee|Rent)|AccountNotFound/.test(e) || /insufficient lamports/i.test(log))
+  if (/InsufficientFundsFor(Fee|Rent)|InvalidAccountForFee|AccountNotFound/.test(e) || /insufficient lamports/i.test(log))
     return 'insufficient_sol'
   if (/"Custom":6001\b/.test(e) || /slippage/i.test(log)) return 'slippage_exceeded'
   if (/insufficient funds/i.test(log)) return 'insufficient_balance'

@@ -24,6 +24,7 @@ describe('swap guards', () => {
   it('explains failed trial runs', () => {
     expect(simFailure('InsufficientFundsForFee')).toBe('insufficient_sol')
     expect(simFailure('AccountNotFound', null)).toBe('insufficient_sol')
+    expect(simFailure('InvalidAccountForFee')).toBe('insufficient_sol')
     expect(simFailure({ InstructionError: [2, { Custom: 1 }] }, ['Transfer: insufficient lamports 1, need 2'])).toBe(
       'insufficient_sol',
     )
