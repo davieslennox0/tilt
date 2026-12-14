@@ -3,7 +3,8 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } fro
 import { Text } from '@/components/text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
-import { amount, buildError } from './format'
+import { explain } from '@/features/net/errors'
+import { amount } from './format'
 import type { Card } from './copilot-types'
 import { ExecResult, useBuild, useSendBuild } from './use-copilot'
 
@@ -53,7 +54,7 @@ export function ConfirmSheet({
             <Text style={s.muted}>Getting a fresh quote…</Text>
           </View>
         ) : build.error ? (
-          <Text style={s.danger}>{buildError((build.error as Error).message)}</Text>
+          <Text style={s.danger}>{explain((build.error as Error).message)}</Text>
         ) : b ? (
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
             {b.legs.map((l) => (
@@ -85,13 +86,13 @@ export function ConfirmSheet({
             {b.errors.map((e, i) => (
               <Text key={i} style={s.warn}>
                 Not included: {sym(e.inputMint)}
-                {e.outputMint ? ` → ${sym(e.outputMint)}` : ''}. {buildError(e.error)}
+                {e.outputMint ? ` → ${sym(e.outputMint)}` : ''}. {explain(e.error)}
               </Text>
             ))}
           </ScrollView>
         ) : null}
 
-        {send.error ? <Text style={s.danger}>{(send.error as Error).message}</Text> : null}
+        {send.error ? <Text style={s.danger}>{explain((send.error as Error).message)}</Text> : null}
         {b && !build.isFetching && !build.error && (
           <Text style={[s.muted, expired && { color: theme.warn }]}>
             {send.isPending

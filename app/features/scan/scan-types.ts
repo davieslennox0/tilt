@@ -33,6 +33,8 @@ export type Holding = {
 }
 
 export type ScanResult = {
+  /** an older answer, served because the data source is down */
+  stale?: boolean
   owner: string
   scannedAt: string
   totals: { quotedUsd: number; exitUsd: number }

@@ -2,6 +2,7 @@ import React from 'react'
 import { FlatList, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/text'
 import { theme } from '@/constants/theme'
+import { small } from '@/features/copilot/format'
 import type { Drift, MarketAsset } from './risk-types'
 
 export type Mode = 'market' | 'portfolio'
@@ -10,7 +11,7 @@ export type MarketFilter = 'all' | 'xstock' | 'crypto'
 export const price = (n: number | null) =>
   n == null
     ? '—'
-    : `$${n >= 1 ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toPrecision(3)}`
+    : `$${n >= 1 ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : small(n, 3)}`
 export const signedPct = (x: number | null) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`)
 
 /** Segmented control. */

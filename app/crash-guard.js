@@ -1,10 +1,10 @@
 // Last line of defence for JS failures. Must not import app code: it has to work when the app doesn't.
 // (Native crashes, e.g. a missing .so, kill the process before JS runs and cannot be caught here.)
 import React from 'react'
-import { AppRegistry, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppRegistry, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 
 const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://api.pitchook.xyz').replace(/\/$/, '')
-const VERSION = '1.0.0'
+const VERSION = '1.0.4' // keep in step with app.json
 
 let fatal = null
 const listeners = new Set()
@@ -92,19 +92,11 @@ export class CrashScreen extends React.Component {
     }
   }
   render() {
-    const { error, onRetry } = this.props
+    const { onRetry } = this.props
     return (
       <View style={s.screen}>
         <Text style={s.title}>Tilt hit an error</Text>
-        <Text style={s.hint}>Please screenshot this. It was also sent to us, without your wallet address.</Text>
-        <ScrollView style={s.box}>
-          <Text selectable style={s.message}>
-            {error.message}
-          </Text>
-          <Text selectable style={s.stack}>
-            {error.stack}
-          </Text>
-        </ScrollView>
+        <Text style={s.hint}>The details were sent to us, without your wallet address. Nothing was traded.</Text>
         {onRetry ? (
           <Pressable style={s.btn} onPress={onRetry}>
             <Text style={s.btnText}>Try again</Text>
@@ -116,12 +108,9 @@ export class CrashScreen extends React.Component {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0b0d10', padding: 20, paddingTop: 64, paddingBottom: 48, gap: 12 },
+  screen: { flex: 1, backgroundColor: '#0b0d10', padding: 24, justifyContent: 'center', gap: 14 },
   title: { fontFamily: 'Inter', color: '#f87171', fontSize: 22, fontWeight: '800' },
-  hint: { fontFamily: 'Inter', color: '#8a93a0', fontSize: 13 },
-  box: { flex: 1, backgroundColor: '#14171c', borderRadius: 12, padding: 12 },
-  message: { fontFamily: 'Inter', color: '#eef1f5', fontSize: 14, fontWeight: '700', marginBottom: 10 },
-  stack: { fontFamily: 'JetBrains Mono', color: '#8a93a0', fontSize: 11 },
+  hint: { fontFamily: 'Inter', color: '#8a93a0', fontSize: 14, lineHeight: 20 },
   btn: { backgroundColor: '#4ade80', borderRadius: 12, padding: 14, alignItems: 'center' },
   btnText: { fontFamily: 'Inter', color: '#0b0d10', fontWeight: '800' },
 })

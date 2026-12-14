@@ -1,9 +1,11 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/text'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/utils/ellipsify'
 import { theme } from '@/constants/theme'
+import { explain } from '@/features/net/errors'
+import { staleNote } from '@/features/net/stale'
 import { useWalletScan } from './use-wallet-scan'
 import type { Holding } from './scan-types'
 
@@ -13,6 +15,10 @@ const usd = (n: number) =>
 export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => void }) {
   const { disconnect } = useMobileWallet()
   const scan = useWalletScan(owner)
+  const [pulling, setPulling] = useState(false)
+  // forgetting the wallet only touches this phone, so there is nothing to report if it fails
+  const onDisconnect = () => void disconnect().catch(() => {})
+  const old = staleNote(!!scan.data?.stale || scan.isRefetchError, scan.data?.scannedAt)
 
   return (
     <View style={s.screen}>
@@ -27,7 +33,7 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
               <Text style={s.ghostBtnText}>Terrain</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => disconnect()} style={s.ghostBtn}>
+          <Pressable onPress={onDisconnect} style={s.ghostBtn}>
             <Text style={s.ghostBtnText}>Disconnect</Text>
           </Pressable>
         </View>
@@ -38,9 +44,9 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
           <ActivityIndicator color={theme.accent} />
           <Text style={s.muted}>Scanning SPL + Token-2022 holdings…</Text>
         </View>
-      ) : scan.error ? (
+      ) : scan.error && !scan.data ? (
         <View style={s.center}>
-          <Text style={s.danger}>{(scan.error as Error).message}</Text>
+          <Text style={s.danger}>{explain((scan.error as Error).message)}</Text>
           <Pressable onPress={() => scan.refetch()} style={s.ghostBtn}>
             <Text style={s.ghostBtnText}>Retry</Text>
           </Pressable>
@@ -51,8 +57,13 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
           keyExtractor={(h) => h.mint}
           refreshControl={
             <RefreshControl
-              refreshing={scan.isRefetching}
-              onRefresh={() => void scan.refetch()}
+              refreshing={pulling}
+              onRefresh={() => {
+                setPulling(true)
+                scan.refetch().finally(() => setPulling(false))
+              }}
+              colors={[theme.accent]}
+              progressBackgroundColor={theme.card}
               tintColor={theme.accent}
             />
           }
@@ -64,11 +75,19 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
                 <Text style={s.muted}>{usd(scan.data.totals.quotedUsd)} quoted · after slippage to exit</Text>
               )}
               <View style={s.chips}>
+                {old && <Chip label={old} tone="warn" />}
                 <Chip label={`${scan.data.counts.holdings} holdings`} />
                 {scan.data.counts.illiquid > 0 && <Chip label={`${scan.data.counts.illiquid} illiquid`} tone="warn" />}
                 {scan.data.dust.count > 0 && <Chip label={`+${scan.data.dust.count} other / dust`} tone="dark" />}
               </View>
             </View>
+          }
+          ListEmptyComponent={
+            <Text style={[s.muted, { paddingVertical: 24 }]}>
+              {scan.data.dust.count > 0
+                ? 'Everything here is dust: worth under $1, or in a pool too small to sell into.'
+                : 'This wallet holds no tokens yet.'}
+            </Text>
           }
           renderItem={({ item }) => <HoldingRow h={item} />}
           ItemSeparatorComponent={() => <View style={s.sep} />}

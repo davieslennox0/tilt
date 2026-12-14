@@ -1,10 +1,9 @@
-import { fetchData } from '@/features/net/fetch-data'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { Text } from '@/components/text'
 import { useQuery } from '@tanstack/react-query'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppConfig } from '@/constants/app-config'
+import { api } from '@/features/net/api'
 import { font, theme } from '@/constants/theme'
 import { price } from './market-ui'
 import { MAX_PICKS } from './use-picks'
@@ -19,7 +18,7 @@ export type ListedAsset = {
 }
 
 const depth = (n: number) =>
-  n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}k`
+  n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}K`
 
 function useAssetSearch(q: string, enabled: boolean) {
   return useQuery({
@@ -27,11 +26,7 @@ function useAssetSearch(q: string, enabled: boolean) {
     enabled,
     staleTime: 5 * 60_000,
     placeholderData: (prev) => prev,
-    queryFn: async (): Promise<ListedAsset[]> => {
-      const res = await fetchData(`${AppConfig.apiUrl}/market/search?q=${encodeURIComponent(q)}`)
-      if (!res.ok) throw new Error('Search is unavailable right now.')
-      return (await res.json()).assets
-    },
+    queryFn: async () => (await api<{ assets: ListedAsset[] }>(`/market/search?q=${encodeURIComponent(q)}`)).assets,
   })
 }
 
@@ -75,6 +70,7 @@ export function AssetSearch({
             // no `value`: echoing each letter back to the field scrambles fast typing when the phone is busy
             onChangeText={setText}
             placeholder="Search tokens and stocks"
+            maxFontSizeMultiplier={1.2}
             placeholderTextColor={theme.muted}
             autoCapitalize="none"
             autoCorrect={false}
@@ -98,7 +94,7 @@ export function AssetSearch({
           </View>
         ) : search.error ? (
           <Pressable style={s.center} onPress={() => search.refetch()}>
-            <Text style={s.muted}>{(search.error as Error).message} Tap to retry.</Text>
+            <Text style={s.muted}>Search is unavailable right now. Tap to retry.</Text>
           </Pressable>
         ) : (
           <FlatList

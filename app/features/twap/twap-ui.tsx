@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import type { Card } from '@/features/copilot/copilot-types'
+import { explain } from '@/features/net/errors'
 import { Twap, useCancelTwap, useCreateTwap, useSignSlice, useTwaps } from './use-twap'
 
 const mins = (ms: number) => Math.max(0, Math.round(ms / 60_000))
@@ -48,7 +49,9 @@ export function TwapConfirm({
             slices spaced out so the pool can refill. Each slice is re-quoted and you sign it in your wallet.
           </Text>
         )}
-        {create.error ? <Text style={[s.body, { color: theme.danger }]}>{(create.error as Error).message}</Text> : null}
+        {create.error ? (
+          <Text style={[s.body, { color: theme.danger }]}>{explain((create.error as Error).message)}</Text>
+        ) : null}
         <View style={s.row}>
           <Pressable style={s.ghost} onPress={onClose}>
             <Text style={s.ghostText}>{made ? 'Done' : 'Cancel'}</Text>
@@ -104,12 +107,16 @@ export function TwapRow({ owner, t }: { owner: string; t: Twap }) {
       </View>
       <Text style={s.muted}>
         {t.status !== 'active'
-          ? t.status
+          ? t.status === 'done'
+            ? 'Finished'
+            : 'Cancelled'
           : due
             ? `Slice ${t.done + 1} is ready`
             : `Next slice in ${mins(t.nextAt - now)} min`}
       </Text>
-      {sign.error ? <Text style={[s.muted, { color: theme.danger }]}>{(sign.error as Error).message}</Text> : null}
+      {sign.error || cancel.error ? (
+        <Text style={[s.muted, { color: theme.danger }]}>{explain((sign.error ?? cancel.error)?.message)}</Text>
+      ) : null}
       {t.status === 'active' && (
         <View style={s.row}>
           <Pressable style={s.ghost} disabled={cancel.isPending} onPress={() => cancel.mutate(t)}>

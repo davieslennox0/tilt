@@ -36,7 +36,7 @@ describe('twap plan', () => {
 describe('twap store', () => {
   it('runs a plan to completion and books what was sold', () => {
     const st = new TwapStore(new Database(':memory:'))
-    const t = st.create({ owner: 'o', cardId: 'c', headline: 'h', sells: [{ mint: MEME, totalRaw: '900', soldRaw: '0' }], buys: [{ mint: USDC, weight: 1 }], slices: 3, intervalMs: 600_000, nextAt: 0, pushToken: null })
+    const t = st.create({ owner: 'o', device: 'd', cardId: 'c', headline: 'h', sells: [{ mint: MEME, totalRaw: '900', soldRaw: '0' }], buys: [{ mint: USDC, weight: 1 }], slices: 3, intervalMs: 600_000, nextAt: 0, pushToken: null })
     expect(st.due(1).map((x) => x.id)).toEqual([t.id])
     for (let k = 0; k < 3; k++) {
       st.setPending(t.id, { [MEME]: String(sliceRaw(st.get(t.id)!.sells[0], 3, k)) })
@@ -49,7 +49,7 @@ describe('twap store', () => {
   })
   it('a report without a built slice does not advance', () => {
     const st = new TwapStore(new Database(':memory:'))
-    const t = st.create({ owner: 'o', cardId: null, headline: 'h', sells: [{ mint: MEME, totalRaw: '10', soldRaw: '0' }], buys: [], slices: 2, intervalMs: 1, nextAt: 0, pushToken: null })
+    const t = st.create({ owner: 'o', device: 'd', cardId: null, headline: 'h', sells: [{ mint: MEME, totalRaw: '10', soldRaw: '0' }], buys: [], slices: 2, intervalMs: 1, nextAt: 0, pushToken: null })
     expect(st.completeSlice(t.id)!.done).toBe(0)
     st.cancel(t.id)
     expect(st.get(t.id)!.status).toBe('cancelled')

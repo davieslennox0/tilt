@@ -46,7 +46,7 @@ export type MarketAsset = Omit<AssetRisk, 'exitUsd' | 'quotedUsd'> & {
 
 export type MarketResult = Pick<
   RiskResult,
-  'tf' | 'label' | 'barSeconds' | 'samples' | 'computedAt' | 'matrix' | 'xstocks' | 'marketClosed'
+  'stale' | 'tf' | 'label' | 'barSeconds' | 'samples' | 'computedAt' | 'matrix' | 'xstocks' | 'marketClosed'
 > & { referenceUsd: number; assets: MarketAsset[] }
 
 export type Drift = {
@@ -61,6 +61,8 @@ export type Drift = {
 }
 
 export type RiskResult = {
+  /** an older answer, served because the data source is down; `computedAt` says how old */
+  stale?: boolean
   owner: string
   tf: Timeframe
   label: string

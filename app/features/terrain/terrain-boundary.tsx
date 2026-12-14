@@ -20,9 +20,7 @@ export class TerrainBoundary extends React.Component<Props, { error: Error | nul
     return (
       <View style={s.wrap}>
         <Text style={s.title}>The 3D terrain couldn&apos;t load</Text>
-        <Text selectable style={s.body}>
-          {this.state.error.message}
-        </Text>
+        <Text style={s.body}>We&apos;ve been told about it. The rest of Tilt still works.</Text>
         <Pressable style={s.btn} onPress={this.props.onFallback}>
           <Text style={s.btnText}>{this.props.fallbackLabel}</Text>
         </Pressable>

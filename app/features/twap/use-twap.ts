@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { VersionedTransaction } from '@solana/web3.js'
 import { toByteArray } from 'react-native-quick-base64'
 import { useWallet } from '@/features/wallet/use-wallet'
-import { AppConfig } from '@/constants/app-config'
+import { api } from '@/features/net/api'
+import { signBy } from '@/features/copilot/use-copilot'
 import type { BuildResult, Card } from '@/features/copilot/copilot-types'
 
 export type Twap = {
@@ -20,18 +21,6 @@ export type Twap = {
   hasPush: boolean
   due: boolean
   createdAt: number
-}
-
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${AppConfig.apiUrl}${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  const j = await res.json().catch(() => ({}))
-  if (!res.ok)
-    throw new Error(j.error ? `${j.error}${j.errors?.[0] ? `: ${j.errors[0].error}` : ''}` : `HTTP ${res.status}`)
-  return j as T
 }
 
 export function useTwaps(owner: string) {
@@ -71,10 +60,14 @@ export function useSignSlice(owner: string) {
   const invalidate = useInvalidate(owner)
   return useMutation({
     mutationFn: async (t: Twap) => {
-      const build = () => api<BuildResult & { slice: number; slices: number }>(`/twap/${t.id}/build`, { owner })
+      const build = async () => {
+        const asked = Date.now()
+        const b = await api<BuildResult>(`/twap/${t.id}/build`, { owner })
+        return { ...b, signBy: signBy(b, asked) }
+      }
       let b = await build()
-      if (Date.now() > b.expiresAt - 3_000) b = await build()
-      if (Date.now() > b.expiresAt) throw new Error('Quote expired before signing. Try again.')
+      if (Date.now() > b.signBy) b = await build()
+      if (Date.now() > b.signBy) throw new Error('The quote expired before signing. Try again.')
       const txs = b.legs.map((l) => VersionedTransaction.deserialize(toByteArray(l.tx)))
       const signatures = (await signAndSendTransactions(txs, b.minContextSlot)) as unknown as string[]
       return api<{ twap: Twap | null }>(`/twap/${t.id}/report`, { owner, signatures })

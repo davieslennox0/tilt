@@ -2,22 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { VersionedTransaction } from '@solana/web3.js'
 import { toByteArray } from 'react-native-quick-base64'
 import { useWallet } from '@/features/wallet/use-wallet'
-import { AppConfig } from '@/constants/app-config'
+import { api } from '@/features/net/api'
 import type { Timeframe } from '@/features/terrain/risk-types'
 import type { BuildResult, Card, CardsResult } from './copilot-types'
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${AppConfig.apiUrl}${path}`, {
-    ...init,
-    headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
-  })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok)
-    throw new Error(
-      body.error ? `${body.error}${body.errors?.[0] ? `: ${body.errors[0].error}` : ''}` : `HTTP ${res.status}`,
-    )
-  return body as T
-}
 
 /** With `mint`, one card about that holding only. */
 export function useCards(owner: string, tf: Timeframe, mint?: string) {
@@ -32,6 +19,11 @@ export type ExecResult = { signatures: string[]; built: number; errors: BuildRes
 
 /** Never hand the wallet a quote with less life than this left. */
 const SIGN_MARGIN_MS = 2_000
+/** When the build may last be signed, on this phone's clock. The answer's travel time counts against the quote. */
+export function signBy(b: Pick<BuildResult, 'expiresAt' | 'serverNow'>, asked: number): number {
+  const travel = Math.min(Date.now() - asked, 3_000)
+  return Date.now() + (b.expiresAt - b.serverNow) - travel - SIGN_MARGIN_MS
+}
 /** A build plus the local time until which it may be signed. */
 export type SignableBuild = BuildResult & { signBy: number }
 
@@ -44,15 +36,11 @@ export function useBuild(owner: string, card: Card) {
     retry: false,
     queryFn: async (): Promise<SignableBuild> => {
       const asked = Date.now()
-      const b = await api<BuildResult>(card.buy ? '/execute/buy' : '/execute/build', {
-        method: 'POST',
-        body: JSON.stringify(
-          card.buy ? { owner, ...card.buy } : { owner, cardId: card.id, mode: 'instant', action: card.action },
-        ),
-      })
-      // the answer's travel time counts against the quote
-      const travel = Math.min(Date.now() - asked, 3_000)
-      return { ...b, signBy: Date.now() + (b.expiresAt - b.serverNow) - travel - SIGN_MARGIN_MS }
+      const b = await api<BuildResult>(
+        card.buy ? '/execute/buy' : '/execute/build',
+        card.buy ? { owner, ...card.buy } : { owner, cardId: card.id, mode: 'instant', action: card.action },
+      )
+      return { ...b, signBy: signBy(b, asked) }
     },
   })
 }
@@ -66,10 +54,9 @@ export function useSendBuild(owner: string) {
       if (Date.now() > b.signBy) throw new Error('This quote has expired. Refresh it and try again.')
       const txs = b.legs.map((l) => VersionedTransaction.deserialize(toByteArray(l.tx)))
       const signatures = (await signAndSendTransactions(txs, b.minContextSlot)) as unknown as string[]
-      await api('/execute/report', {
-        method: 'POST',
-        body: JSON.stringify({ owner, cardId: card.id, headline: card.headline, signatures }),
-      }).catch(() => undefined)
+      await api('/execute/report', { owner, cardId: card.id, headline: card.headline, signatures }).catch(
+        () => undefined,
+      )
       return { signatures, built: b.legs.length, errors: b.errors }
     },
     onSettled: () => {

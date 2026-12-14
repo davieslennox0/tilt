@@ -1,4 +1,3 @@
-import { fetchData } from '@/features/net/fetch-data'
 import React, { useState } from 'react'
 import {
   ActivityIndicator,
@@ -14,7 +13,8 @@ import { Text } from '@/components/text'
 import { TwapRow } from '@/features/twap/twap-ui'
 import { useTwaps } from '@/features/twap/use-twap'
 import { useQuery } from '@tanstack/react-query'
-import { AppConfig } from '@/constants/app-config'
+import { api } from '@/features/net/api'
+import { explain } from '@/features/net/errors'
 import { theme } from '@/constants/theme'
 
 type Item = { id: number; kind: string; cardId: string | null; detail: any; at: number }
@@ -23,11 +23,7 @@ export function useActivity(owner: string) {
   return useQuery({
     queryKey: ['activity', owner],
     refetchInterval: 15_000,
-    queryFn: async (): Promise<Item[]> => {
-      const res = await fetchData(`${AppConfig.apiUrl}/wallet/${owner}/activity`)
-      if (!res.ok) throw new Error(`Activity failed (${res.status})`)
-      return (await res.json()).items
-    },
+    queryFn: async () => (await api<{ items: Item[] }>(`/wallet/${owner}/activity`)).items,
   })
 }
 
@@ -39,6 +35,19 @@ const LABEL: Record<string, string> = {
   twap_done: 'TWAP finished',
   twap_cancelled: 'TWAP cancelled',
   alert: 'Alert',
+}
+
+const tint = { colors: [theme.accent], progressBackgroundColor: theme.card, tintColor: theme.muted }
+
+function Failed({ error, onRetry }: { error: Error; onRetry: () => unknown }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 12, marginTop: 40, paddingHorizontal: 24 }}>
+      <Text style={[s.muted, { color: theme.danger, textAlign: 'center' }]}>{explain(error.message)}</Text>
+      <Pressable style={s.ghost} onPress={() => onRetry()}>
+        <Text style={s.ghostText}>Retry</Text>
+      </Pressable>
+    </View>
+  )
 }
 
 export type ActivityTab = 'all' | 'alerts' | 'twap'
@@ -60,6 +69,13 @@ export function ActivityScreen({
   const q = useActivity(owner)
   const twaps = useTwaps(owner)
   const [tab, setTab] = useState<ActivityTab>(initialTab)
+  // the spinner follows the finger, not the background polling
+  const [pulling, setPulling] = useState(false)
+  const [twapPull, setTwapPull] = useState(false)
+  const pull = (refetch: () => Promise<unknown>, set: (on: boolean) => void) => {
+    set(true)
+    refetch().finally(() => set(false))
+  }
   const items = tab === 'alerts' ? (q.data ?? []).filter((i) => i.kind === 'alert') : (q.data ?? [])
   return (
     <View style={s.screen}>
@@ -77,8 +93,17 @@ export function ActivityScreen({
         ))}
       </View>
       {tab === 'twap' ? (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-          {(twaps.data ?? []).length === 0 ? (
+        <ScrollView
+          contentContainerStyle={{ padding: 16, gap: 10 }}
+          refreshControl={
+            <RefreshControl refreshing={twapPull} onRefresh={() => pull(twaps.refetch, setTwapPull)} {...tint} />
+          }
+        >
+          {twaps.isLoading ? (
+            <ActivityIndicator color={theme.accent} style={{ marginTop: 40 }} />
+          ) : twaps.error && !twaps.data ? (
+            <Failed error={twaps.error} onRetry={twaps.refetch} />
+          ) : (twaps.data ?? []).length === 0 ? (
             <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>
               No TWAP plans. Swipe a TWAP card on the terrain to start one.
             </Text>
@@ -88,16 +113,18 @@ export function ActivityScreen({
         </ScrollView>
       ) : q.isLoading ? (
         <ActivityIndicator color={theme.accent} style={{ marginTop: 40 }} />
+      ) : q.error && !q.data ? (
+        <Failed error={q.error} onRetry={q.refetch} />
       ) : (
         <FlatList
           data={items}
           keyExtractor={(i) => String(i.id)}
           refreshControl={
-            <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={theme.muted} />
+            <RefreshControl refreshing={pulling} onRefresh={() => pull(q.refetch, setPulling)} {...tint} />
           }
           ListEmptyComponent={
             <Text style={[s.muted, { textAlign: 'center', marginTop: 40 }]}>
-              Nothing yet. Swipe a hedge card to start.
+              {tab === 'alerts' ? 'No alerts.' : 'Nothing yet. Swipe a hedge card to start.'}
             </Text>
           }
           contentContainerStyle={{ padding: 16, gap: 10 }}

@@ -1,4 +1,6 @@
-import { fetchData } from '@/features/net/fetch-data'
+import { api } from '@/features/net/api'
+import { explain } from '@/features/net/errors'
+import { staleNote } from '@/features/net/stale'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/text'
@@ -12,7 +14,6 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler'
-import { AppConfig } from '@/constants/app-config'
 import { theme } from '@/constants/theme'
 import { ConnectButton } from '@/features/scan/connect-button'
 import type { AssetRisk, MarketAsset, RiskResult, Timeframe } from './risk-types'
@@ -69,14 +70,7 @@ export function useRisk(owner: string | undefined, tf: Timeframe) {
     refetchInterval: (q) => untilRollover(q.state.data?.assets),
     refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
-    queryFn: async (): Promise<RiskResult> => {
-      const res = await fetchData(`${AppConfig.apiUrl}/wallet/${owner}/risk?tf=${tf}`)
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `Risk failed (${res.status})`)
-      }
-      return res.json()
-    },
+    queryFn: () => api<RiskResult>(`/wallet/${owner}/risk?tf=${tf}`),
   })
 }
 
@@ -119,6 +113,7 @@ export function TerrainScreen({
     if (!isMarket) return r?.assets ?? []
     return (market.data?.assets ?? []).filter((a) => filter === 'all' || a.kind === filter)
   }, [isMarket, filter, r, market.data])
+  const old = staleNote(!!map?.stale || query.isRefetchError, map?.computedAt)
   const held = useMemo(() => new Set(r?.assets.map((a) => a.mint)), [r])
   const onMap = useMemo(() => new Set(market.data?.assets.map((a) => a.mint)), [market.data])
 
@@ -279,7 +274,7 @@ export function TerrainScreen({
   return (
     <View style={s.screen}>
       <View style={s.header}>
-        <View>
+        <View style={{ flexShrink: 1 }}>
           <Text style={s.brand}>TILT</Text>
           {isMarket ? (
             <Text style={s.muted}>Market{market.data ? ` · ${shown.length} assets` : ''}</Text>
@@ -288,10 +283,15 @@ export function TerrainScreen({
           ) : (
             <Text style={s.muted}>Connect wallet</Text>
           )}
-          <View style={{ flexDirection: 'row', gap: 16 }}>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
             {owner && (
               <Pressable onPress={onShowActivity} hitSlop={8}>
                 <Text style={s.navLink}>Activity ›</Text>
+              </Pressable>
+            )}
+            {owner && (
+              <Pressable onPress={onShowList} hitSlop={8}>
+                <Text style={s.navLink}>Wallet ›</Text>
               </Pressable>
             )}
             <Pressable onPress={guide.show} hitSlop={8}>
@@ -374,7 +374,7 @@ export function TerrainScreen({
               </>
             ) : query.error ? (
               <>
-                <Text style={s.danger}>{(query.error as Error).message}</Text>
+                <Text style={s.danger}>{explain((query.error as Error).message)}</Text>
                 <Pressable style={s.ghost} onPress={() => query.refetch()}>
                   <Text style={s.ghostText}>Retry</Text>
                 </Pressable>
@@ -392,6 +392,7 @@ export function TerrainScreen({
         )}
         {nodes.length > 0 && (
           <View style={s.notices} pointerEvents="none">
+            {old && <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>{old}</Text>}
             {map?.tf === '5m' && base?.tethers.length === 0 && (
               <Text style={s.chip}>Correlations need ≥1h of data</Text>
             )}

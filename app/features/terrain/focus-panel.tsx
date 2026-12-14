@@ -17,7 +17,7 @@ const SIZES = [5, 25, 100]
 const MAX_BUY = 10_000
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 })}`
 const pct = (x: number | null | undefined, d = 2) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`)
-const short = (n: number) => (n >= 1000 ? `$${n / 1000}k` : `$${n}`)
+const short = (n: number) => (n >= 1000 ? `$${n / 1000}K` : `$${n}`)
 
 /** Everything about the focused asset, in place of the asset cards. */
 export function FocusPanel({
@@ -220,6 +220,7 @@ function Buy({ owner, mint, symbol, onSent }: { owner: string; mint: string; sym
           style={s.input}
           value={text}
           onChangeText={setText}
+          maxFontSizeMultiplier={1.2}
           keyboardType="decimal-pad"
           selectTextOnFocus
           accessibilityLabel="Amount in USDC"

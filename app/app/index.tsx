@@ -1,5 +1,6 @@
-import React, { Suspense, useCallback, useState } from 'react'
-import { ActivityIndicator } from 'react-native'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, BackHandler } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { theme } from '@/constants/theme'
@@ -21,6 +22,30 @@ export default function HomeScreen() {
   const [exploring, setExploring] = useState(false)
   const owner = account?.address.toString()
   const [tab, setTab] = useState<ActivityTab>('all')
+  const qc = useQueryClient()
+  // disconnecting or switching wallets starts clean: first screen, nothing kept from the previous wallet
+  const last = useRef(owner)
+  useEffect(() => {
+    if (last.current === owner) return
+    if (last.current) {
+      const gone = last.current
+      qc.removeQueries({ predicate: (q) => q.queryKey.includes(gone) })
+    }
+    last.current = owner
+    setView('terrain')
+    setExploring(false)
+  }, [owner, qc])
+  // back returns to the map, then (without a wallet) to the connect screen, and only then leaves Tilt
+  const inner = owner ? view !== 'terrain' : exploring
+  useEffect(() => {
+    if (!inner) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setView('terrain')
+      setExploring(false)
+      return true
+    })
+    return () => sub.remove()
+  }, [inner])
   const pushToken = usePushRegistration(owner)
   useNotificationTaps(
     useCallback((data: Record<string, unknown>) => {
