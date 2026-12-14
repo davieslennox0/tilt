@@ -5,7 +5,8 @@ import { CoinGecko } from '../coingecko/client.js'
 import { Jupiter, USDC_MINT } from '../jupiter/client.js'
 import { deepestPool, tokensMulti } from '../coingecko/onchain.js'
 import { computeDrift, loadRegistry, type Registry, simplePrices, usMarketOpen } from '../risk/xstock.js'
-import { isPubkey, SolanaRpc, spendable } from '../solana/rpc.js'
+import { isPubkey, SolanaRpc, spendable, WSOL_MINT } from '../solana/rpc.js'
+import { sliceCount, sliceRaw, TWAP_MAX_SLICE_IMPACT, type TwapSell } from '../twap/plan.js'
 import { deviceOf } from '../lib/device.js'
 import { buildAllowlist } from '../copilot/cards.js'
 import {
@@ -19,6 +20,7 @@ import {
   type Leg,
   planLegs,
   type Action,
+  SOL_FEE_RESERVE_LAMPORTS,
   simFailure,
   slippageBps,
   toBase64,
@@ -60,6 +62,9 @@ export type BuiltLeg = {
   lastValidBlockHeight: number
   /** base64 unsigned v0 transaction; the wallet signs and sends it */
   tx: string
+  /** compute units the trial run used, and the transaction's size in bytes once signed */
+  cu: number
+  bytes: number
 }
 
 
@@ -93,9 +98,10 @@ async function driftOf(cg: CoinGecko, registry: Registry, mints: string[]): Prom
 /**
  * Re-quote and build every leg of `action` for `owner` from live balances.
  * Shared by instant execution and TWAP slices (which pass absolute `raw` sell amounts).
+ * `rehearse` also runs the finished transaction, not just the draft that sizes it.
  * `chosen` is a token the user picked to buy themselves; hedges stay inside the allowlist.
  */
-export async function buildAction(deps: BuildDeps, owner: string, action: Action, maxImpact = MAX_INSTANT_IMPACT, chosen?: string): Promise<BuildOutcome> {
+export async function buildAction(deps: BuildDeps, owner: string, action: Action, maxImpact = MAX_INSTANT_IMPACT, chosen?: string, rehearse = false): Promise<BuildOutcome> {
   const jup = deps.jup
   if (!jup) return { ok: false, status: 503, body: { error: 'jupiter_unavailable' } }
   // buys must stay inside the allowlist even if the client edits the card
@@ -143,17 +149,27 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         return fail(broken)
       }
       // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
-      const sim = await deps.rpc.call<{
-        context: { slot: number }
-        value: { err: unknown; unitsConsumed?: number; logs?: string[] }
-      }>('simulateTransaction', [
-        toBase64(assemble(b, owner, MAX_CU)),
-        { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
-      ])
+      const simulate = (tx: string) =>
+        deps.rpc.call<{
+          context: { slot: number }
+          value: { err: unknown; unitsConsumed?: number; logs?: string[] }
+        }>('simulateTransaction', [
+          tx,
+          { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
+        ])
+      const sim = await simulate(toBase64(assemble(b, owner, MAX_CU)))
       if (sim.value.err) {
         return fail(simFailure(sim.value.err, sim.value.logs))
       }
       const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
+      const final = assemble(b, owner, cu)
+      const tx = toBase64(final)
+      let used = sim.value.unitsConsumed ?? 0
+      if (rehearse) {
+        const run = await simulate(tx)
+        if (run.value.err) return fail(simFailure(run.value.err, run.value.logs))
+        used = run.value.unitsConsumed ?? used
+      }
       minContextSlot = Math.max(minContextSlot, sim.context.slot)
       return {
         inputMint: leg.inputMint,
@@ -167,7 +183,9 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         route: b.routePlan.map((r) => r.swapInfo.label),
         quotedAt: b.askedAt,
         lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,
-        tx: toBase64(assemble(b, owner, cu)),
+        tx,
+        cu: used,
+        bytes: final.serialize().length,
       }
     } catch (e) {
       const m = (e as Error).message
@@ -184,9 +202,48 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
   return { ok: true, legs: built, errors, minContextSlot, expiresAt }
 }
 
+export type TwapPlan =
+  | { ok: true; sells: TwapSell[]; worst: number; slices: number }
+  | { ok: false; status: number; body: Record<string, unknown> }
+
+/** Freezes what a TWAP sells, from today's balance, and how many slices that needs. Stores nothing. */
+export async function planTwap(deps: BuildDeps, owner: string, action: Action): Promise<TwapPlan> {
+  const jup = deps.jup
+  if (!jup) return { ok: false, status: 503, body: { error: 'jupiter_unavailable' } }
+  const registry = await loadRegistry(deps.cg, deps.cache)
+  const raw = await deps.rpc.holdings(owner)
+  const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
+  if (action.buys.some((b) => !allowed.has(b.mint))) return { ok: false, status: 400, body: { error: 'buy_not_allowlisted' } }
+  const balances = spendable(raw)
+  const sells = action.sells
+    .map((s) => {
+      let bal = balances.get(s.mint) ?? 0n
+      if (s.mint === WSOL_MINT) bal = bal > SOL_FEE_RESERVE_LAMPORTS ? bal - SOL_FEE_RESERVE_LAMPORTS : 0n
+      return { mint: s.mint, totalRaw: ((bal * BigInt(Math.round(s.pct * 100))) / 10_000n).toString(), soldRaw: '0' }
+    })
+    .filter((s) => BigInt(s.totalRaw) > 0n)
+  if (!sells.length) return { ok: false, status: 400, body: { error: 'nothing_to_sell' } }
+  // slice count from the worst full-size impact across sells (cached quotes are fine for planning)
+  let worst = 0
+  for (const s of sells) {
+    const q = await jup.quote(s.mint, BigInt(s.totalRaw)).catch(() => null)
+    worst = Math.max(worst, q?.impact ?? 0.05)
+  }
+  return { ok: true, sells, worst, slices: sliceCount(worst) }
+}
+
+const SimulateBody = z
+  .object({
+    owner: Pubkey,
+    mode: z.enum(['instant', 'twap']).default('instant'),
+    action: BuildBody.shape.action.optional(),
+    buy: BuyBody.omit({ owner: true }).optional(),
+  })
+  .refine((b) => !b.action !== !b.buy, 'action or buy')
+
 export function executeRoutes(
   app: FastifyInstance,
-  deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog; catalog: Catalog },
+  deps: { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: TieredCache; activity: ActivityLog; catalog: Catalog; twapIntervalMs: number },
 ) {
   const decimalsOf = async (mints: string[]) => {
     // only for showing amounts on the confirm sheet, so a failure here must not block the swap
@@ -252,6 +309,42 @@ export function executeRoutes(
       minContextSlot,
       blockhashSlotsToExpiry: BLOCKHASH_SLOTS_TO_EXPIRY,
     }
+  })
+
+  /**
+   * Build the exact transactions a card would need and run them against mainnet's current state. Works for any
+   * address: nothing is signed, sent, stored or returned in a form that could be signed.
+   */
+  app.post('/execute/simulate', async (req, reply) => {
+    const p = SimulateBody.safeParse(req.body)
+    if (!p.success) return reply.code(400).send({ error: 'invalid_body', issues: p.error.issues.slice(0, 5) })
+    const { owner, mode, buy } = p.data
+    let action: Action
+    let schedule: { slices: number; intervalMs: number } | null = null
+    let maxImpact = MAX_INSTANT_IMPACT
+    if (buy) {
+      if (!(await deps.catalog.get(buy.mint))) return reply.code(400).send({ error: 'asset_not_listed' })
+      action = {
+        sells: [{ mint: USDC_MINT, pct: 100, raw: String(Math.round(buy.usd * 1e6)) }],
+        buys: [{ mint: buy.mint, weight: 1 }],
+      }
+    } else if (mode === 'twap') {
+      const plan = await planTwap(deps, owner, p.data.action!)
+      if (!plan.ok) return reply.code(plan.status).send(plan.body)
+      schedule = { slices: plan.slices, intervalMs: deps.twapIntervalMs }
+      maxImpact = TWAP_MAX_SLICE_IMPACT
+      action = {
+        sells: plan.sells.map((s) => ({ mint: s.mint, pct: 100, raw: sliceRaw(s, plan.slices, 0).toString() })),
+        buys: p.data.action!.buys,
+      }
+    } else action = p.data.action!
+    const mints = [...new Set([...action.sells, ...action.buys].map((x) => x.mint))]
+    const [r, decimals] = await Promise.all([
+      buildAction(deps, owner, action, maxImpact, buy?.mint, true),
+      decimalsOf(mints),
+    ])
+    if (!r.ok) return reply.code(r.status).send(r.body)
+    return { owner, legs: r.legs.map(({ tx: _tx, ...leg }) => leg), errors: r.errors, decimals, schedule }
   })
 
   /** The app reports what the wallet sent; the server checks status on-chain. */

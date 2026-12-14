@@ -51,6 +51,12 @@ await app.register(cors, {
 })
 
 rateLimit(app)
+// anything a route didn't handle is an upstream hiccup to the caller; the details stay in the log
+app.setErrorHandler((e: Error & { statusCode?: number }, req, reply) => {
+  const status = e.statusCode && e.statusCode < 500 ? e.statusCode : 502
+  if (status === 502) req.log.error(e)
+  return reply.code(status).send({ error: status === 502 ? 'upstream_error' : 'invalid_request' })
+})
 
 type KeyInfo = {
   plan: string
@@ -90,7 +96,7 @@ const catalog = new Catalog(cg, cache)
 marketRoutes(app, { cg, cache, catalog, reserves })
 assetRoutes(app, { cg, cache, jup })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
-executeRoutes(app, { rpc, jup, cg, cache, activity, catalog })
+executeRoutes(app, { rpc, jup, cg, cache, activity, catalog, twapIntervalMs: env.TWAP_INTERVAL_MIN * 60_000 })
 twapRoutes(app, {
   rpc,
   jup,

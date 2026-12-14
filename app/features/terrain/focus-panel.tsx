@@ -4,6 +4,8 @@ import { Text } from '@/components/text'
 import * as Haptics from 'expo-haptics'
 import { font, theme } from '@/constants/theme'
 import { ConfirmSheet } from '@/features/copilot/confirm-sheet'
+import { SimulateSheet } from '@/features/copilot/simulate-sheet'
+import { useWatch } from '@/features/watch/watch'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
 import type { Card } from '@/features/copilot/copilot-types'
 import { ConnectButton } from '@/features/scan/connect-button'
@@ -48,6 +50,7 @@ export function FocusPanel({
   const [sent, setSent] = useState(false)
   const impact = useImpact(asset.mint)
   const pnl = usePnl(owner, asset.mint, !!held)
+  const readOnly = !!useWatch().watched
   const L = asset.liquidity
   const c = asset.candle
   const change = candleChange(c)
@@ -63,7 +66,9 @@ export function FocusPanel({
           <Text style={s.symbol} numberOfLines={1}>
             {asset.symbol}
           </Text>
-          <Text style={s.muted}>{held ? `${(held.weight * 100).toFixed(1)}% of your portfolio` : `${tf} candles`}</Text>
+          <Text style={s.muted}>
+            {held ? `${(held.weight * 100).toFixed(1)}% of ${readOnly ? 'this' : 'your'} portfolio` : `${tf} candles`}
+          </Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={s.price}>{price(c?.c ?? ('priceUsd' in asset ? asset.priceUsd : null))}</Text>
@@ -102,7 +107,7 @@ export function FocusPanel({
                   value={pnl.isLoading ? '…' : unrealized == null ? '—' : signedUsd(unrealized)}
                   color={unrealized == null ? undefined : unrealized >= 0 ? theme.accent : theme.danger}
                 />
-                <Stat label="You hold" value={usd(held.exitUsd)} />
+                <Stat label={readOnly ? 'Holds' : 'You hold'} value={usd(held.exitUsd)} />
               </>
             )}
             {drift && (
@@ -128,8 +133,8 @@ export function FocusPanel({
           )}
           {drift?.flagged && drift.drift != null && (
             <Text style={[s.muted, { color: theme.warn }]}>
-              Trades {pct(Math.abs(drift.drift))} {drift.drift > 0 ? 'above' : 'below'} CoinGecko&apos;s price, so swaps
-              use a wider slippage guardrail.
+              {marketClosed ? 'Off-hours drift' : 'Drift'}: trades {pct(Math.abs(drift.drift))}{' '}
+              {drift.drift > 0 ? 'above' : 'below'} CoinGecko&apos;s price, so swaps use a wider slippage guardrail.
             </Text>
           )}
           {asset.lowConfidence && (
@@ -155,7 +160,7 @@ export function FocusPanel({
             <Pressable
               style={[s.ghost, { flex: 1 }, !held && { opacity: 0.4 }]}
               accessibilityRole="button"
-              accessibilityHint={held ? undefined : "You don't hold this asset"}
+              accessibilityHint={held ? undefined : 'Not held in this wallet'}
               disabled={!held}
               onPress={() => setView('hedge')}
             >
@@ -180,6 +185,7 @@ const signedUsd = (n: number) => `${n >= 0 ? '+' : '−'}${usd(Math.abs(n))}`
 function Buy({ owner, mint, symbol, onSent }: { owner: string; mint: string; symbol: string; onSent: () => void }) {
   const [text, setText] = useState(String(SIZES[0]))
   const [card, setCard] = useState<Card | null>(null)
+  const readOnly = !!useWatch().watched
   const amount = Number(text)
   const ok = Number.isFinite(amount) && amount >= 1 && amount <= MAX_BUY
   const review = () =>
@@ -202,7 +208,7 @@ function Buy({ owner, mint, symbol, onSent }: { owner: string; mint: string; sym
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.muted}>
-        Spend USDC from your wallet, {usd(1)} to {usd(MAX_BUY)}
+        Spend USDC from {readOnly ? 'this' : 'your'} wallet, {usd(1)} to {usd(MAX_BUY)}
       </Text>
       <View style={s.row}>
         {SIZES.map((n) => (
@@ -232,9 +238,11 @@ function Buy({ owner, mint, symbol, onSent }: { owner: string; mint: string; sym
         accessibilityRole="button"
         onPress={review}
       >
-        <Text style={s.primaryText}>Review swap</Text>
+        <Text style={s.primaryText}>{readOnly ? 'Simulate' : 'Review swap'}</Text>
       </Pressable>
-      {card && (
+      {card && readOnly ? (
+        <SimulateSheet key={card.id} owner={owner} card={card} onClose={() => setCard(null)} />
+      ) : card ? (
         <ConfirmSheet
           key={card.id}
           owner={owner}
@@ -246,7 +254,7 @@ function Buy({ owner, mint, symbol, onSent }: { owner: string; mint: string; sym
           }}
           onClose={() => setCard(null)}
         />
-      )}
+      ) : null}
     </View>
   )
 }

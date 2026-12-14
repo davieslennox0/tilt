@@ -7,6 +7,7 @@ import { theme } from '@/constants/theme'
 import { depth } from '@/features/terrain/asset-search'
 import { explain } from '@/features/net/errors'
 import { staleNote } from '@/features/net/stale'
+import { useWatch } from '@/features/watch/watch'
 import { useWalletScan } from './use-wallet-scan'
 import type { Holding } from './scan-types'
 
@@ -19,6 +20,7 @@ const usd = (n: number) =>
 
 export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => void }) {
   const { disconnect } = useMobileWallet()
+  const { watched, stop } = useWatch()
   const scan = useWalletScan(owner)
   const [pulling, setPulling] = useState(false)
   // forgetting the wallet only touches this phone, so there is nothing to report if it fails
@@ -31,6 +33,7 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
         <View style={{ flexShrink: 1 }}>
           <Text style={s.brand}>TILT</Text>
           <Text style={s.muted} numberOfLines={1}>
+            {watched ? 'Viewing ' : ''}
             {ellipsify(owner, 4)}
           </Text>
         </View>
@@ -40,8 +43,8 @@ export function ScanScreen({ owner, onBack }: { owner: string; onBack?: () => vo
               <Text style={s.ghostBtnText}>Terrain</Text>
             </Pressable>
           )}
-          <Pressable onPress={onDisconnect} style={s.ghostBtn}>
-            <Text style={s.ghostBtnText}>Disconnect</Text>
+          <Pressable onPress={watched ? stop : onDisconnect} style={s.ghostBtn}>
+            <Text style={s.ghostBtnText}>{watched ? 'Stop viewing' : 'Disconnect'}</Text>
           </Pressable>
         </View>
       </View>

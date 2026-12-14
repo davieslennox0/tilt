@@ -25,8 +25,12 @@ type ParsedTokenAccount = {
 const PUBKEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 export const isPubkey = (s: string) => PUBKEY_RE.test(s)
 
+/** One request often needs the same balances twice (plan, then build); they are read once. */
+const HOLDINGS_REUSE_MS = 3_000
+
 export class SolanaRpc {
   private id = 0
+  private recent = new Map<string, { at: number; p: Promise<RawHolding[]> }>()
   constructor(
     private readonly url: string,
     private readonly f: typeof fetch = fetch,
@@ -48,8 +52,9 @@ export class SolanaRpc {
       }
       throw e
     }
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt))
+    // a shared RPC throttles in short bursts, so keep asking for about 7 s before giving up
+    if ((res.status === 429 || res.status >= 500) && attempt < (res.status === 429 ? 4 : 2)) {
+      await new Promise((r) => setTimeout(r, 450 * 2 ** attempt + Math.random() * 200))
       return this.call<T>(method, params, attempt + 1)
     }
     if (!res.ok) throw new Error(`RPC ${method} HTTP ${res.status}`)
@@ -59,7 +64,18 @@ export class SolanaRpc {
   }
 
   /** Native SOL + all SPL and Token-2022 balances, merged per mint, zero balances dropped. */
-  async holdings(owner: string): Promise<RawHolding[]> {
+  holdings(owner: string): Promise<RawHolding[]> {
+    const now = Date.now()
+    for (const [k, v] of this.recent) if (now - v.at > HOLDINGS_REUSE_MS) this.recent.delete(k)
+    const known = this.recent.get(owner)
+    if (known) return known.p
+    const p = this.readHoldings(owner)
+    this.recent.set(owner, { at: now, p })
+    p.catch(() => this.recent.delete(owner))
+    return p
+  }
+
+  private async readHoldings(owner: string): Promise<RawHolding[]> {
     const byProgram = (programId: string) =>
       this.call<{ value: ParsedTokenAccount[] }>('getTokenAccountsByOwner', [
         owner,

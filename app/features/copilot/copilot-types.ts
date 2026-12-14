@@ -44,6 +44,15 @@ export type BuiltLeg = {
   tx: string
 }
 
+/** A dry run of a card. It never carries a transaction that could be signed. */
+export type Simulation = {
+  legs: (Omit<BuiltLeg, 'tx'> & { cu: number; bytes: number })[]
+  errors: { inputMint: string; outputMint: string; error: string }[]
+  decimals: Record<string, number | null>
+  /** set for a TWAP, where only the first slice is run */
+  schedule: { slices: number; intervalMs: number } | null
+}
+
 export type BuildResult = {
   owner: string
   cardId: string | null

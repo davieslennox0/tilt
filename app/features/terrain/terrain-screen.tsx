@@ -47,7 +47,7 @@ import { LabelLayer } from './label-layer'
 import { ArcSlider, TimeframeControl } from './controls'
 import { FocusPanel } from './focus-panel'
 import { useHistory } from './use-focus'
-import { MarketFilter, MarketStrip, Mode, Tabs } from './market-ui'
+import { MarketFilter, MarketStrip, Mode, signedPct, Tabs } from './market-ui'
 import { useMarket } from './use-market'
 import { untilRollover, useLivePrices } from './use-live-prices'
 import { usePicks } from './use-picks'
@@ -57,6 +57,8 @@ import { useGuide } from '@/features/guide/use-guide'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
 import { TwapBanner, TwapConfirm } from '@/features/twap/twap-ui'
 import type { Card } from '@/features/copilot/copilot-types'
+import { useWatch } from '@/features/watch/watch'
+import { ellipsify } from '@/utils/ellipsify'
 
 const REVEAL_MS = 5_000
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 2 })}`
@@ -88,7 +90,8 @@ export function TerrainScreen({
   onTwap?: (c: Card) => void
   pushToken?: string | null
 }) {
-  const [mode, setMode] = useState<Mode>('market')
+  const { watched, choose } = useWatch()
+  const [mode, setMode] = useState<Mode>(watched ? 'portfolio' : 'market')
   const [filter, setFilter] = useState<MarketFilter>('all')
   /** amber rings sized by each xStock's gap to the CoinGecko price */
   const [showDrift, setShowDrift] = useState(false)
@@ -132,6 +135,14 @@ export function TerrainScreen({
   const orbit = useRef<Orbit>({ theta: 0.6, phi: 0.9, radius: 12, touchedAt: 0 })
   const pickerRef = useRef<Picker | null>(null)
   const labelSink = useRef<((l: LabelBox[]) => void) | null>(null)
+
+  // a wallet picked for viewing opens on its own terrain
+  useEffect(() => {
+    if (!watched) return
+    setMode('portfolio')
+    setFocus(null)
+    setSlider(0.5)
+  }, [watched])
 
   useEffect(() => {
     if (!revealAt) return
@@ -284,7 +295,7 @@ export function TerrainScreen({
             <Text style={s.muted}>Connect wallet</Text>
           )}
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            {owner && (
+            {owner && !watched && (
               <Pressable onPress={onShowActivity} hitSlop={8}>
                 <Text style={s.navLink}>Activity ›</Text>
               </Pressable>
@@ -368,6 +379,9 @@ export function TerrainScreen({
               <>
                 <Text style={s.muted}>Connect a wallet to see your own holdings as terrain.</Text>
                 <ConnectButton />
+                <Pressable hitSlop={12} accessibilityRole="button" onPress={choose}>
+                  <Text style={s.navLink}>View any wallet ›</Text>
+                </Pressable>
               </>
             ) : query.isLoading ? (
               <>
@@ -392,8 +406,15 @@ export function TerrainScreen({
         {query.isFetching && !query.isLoading && (
           <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />
         )}
+        {!isMarket && owner && !focused && (
+          <Pressable style={s.viewing} hitSlop={8} accessibilityRole="button" onPress={choose}>
+            <Text style={[s.chip, { color: theme.accent, borderColor: theme.accent }]}>
+              {watched ? `Viewing ${ellipsify(watched, 4)} · Change ›` : 'View any wallet ›'}
+            </Text>
+          </Pressable>
+        )}
         {nodes.length > 0 && (
-          <View style={s.notices} pointerEvents="none">
+          <View style={[s.notices, !isMarket && !focused && { top: 36 }]} pointerEvents="none">
             {old && <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>{old}</Text>}
             {map?.tf === '5m' && base?.tethers.length === 0 && (
               <Text style={s.chip}>Correlations need ≥1h of data</Text>
@@ -417,9 +438,14 @@ export function TerrainScreen({
             <Text style={s.chip}>{r.label}</Text>
             {r.portfolio.betaToSol != null && <Text style={s.chip}>β SOL {r.portfolio.betaToSol.toFixed(2)}</Text>}
             {live.length > 0 && <Text style={s.chip}>Eff. N {r.portfolio.effectiveN.toFixed(1)}</Text>}
-            {r.xstocks.some((x) => x.flagged) && (
-              <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>xStock drift</Text>
-            )}
+            {r.xstocks
+              .filter((x) => x.flagged)
+              .slice(0, 2)
+              .map((x) => (
+                <Text key={x.mint} style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>
+                  {x.symbol} drift {signedPct(x.drift)}
+                </Text>
+              ))}
             {r.other.count + r.dust.count > 0 && (
               <Pressable onPress={onShowList}>
                 <Text style={s.chip}>+{r.other.count + r.dust.count} other / dust ›</Text>
@@ -444,7 +470,7 @@ export function TerrainScreen({
         />
       ) : (
         <>
-          {owner && <TwapBanner owner={owner} onOpen={onShowActivity} />}
+          {owner && !watched && <TwapBanner owner={owner} onOpen={onShowActivity} />}
           {isMarket ? (
             <>
               <View style={s.filterRow}>
@@ -467,7 +493,8 @@ export function TerrainScreen({
               <MarketStrip
                 assets={live as MarketAsset[]}
                 held={held}
-                drift={showDrift ? market.data?.xstocks : undefined}
+                drift={market.data?.xstocks}
+                driftOnly={showDrift}
                 onSelect={(mint) => open(shown.findIndex((a) => a.mint === mint))}
               />
             </>
@@ -514,6 +541,7 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   spinner: { position: 'absolute', top: 8, right: 16 },
   notices: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center', gap: 6 },
+  viewing: { position: 'absolute', top: 6, left: 12 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   search: { backgroundColor: theme.accent, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   searchText: { color: theme.bg, fontSize: 13, fontWeight: '800' },

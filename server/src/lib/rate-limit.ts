@@ -7,7 +7,7 @@ export const LIMITS = {
   /** requests that make us quote, build or simulate swaps */
   heavy: 30,
 }
-const HEAVY = /^\/(execute\/(build|buy)|twap\/)/
+const HEAVY = /^\/(execute\/(build|buy|simulate)|twap\/)/
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 /** True only for processes on this server: Caddy always adds the caller's address. */
 export const isLocal = (ip: string) => LOCAL.has(ip)
