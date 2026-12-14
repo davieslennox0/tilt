@@ -53,30 +53,19 @@ PY
 }
 if [ "$MODE" = small ]; then
 adb shell wm size 540x1200; adb shell wm density 240; sleep 3
-wallet none; sleep 14; shot v1-connect
-tap "View any wallet"; sleep 2; shot v2-sheet; tap "Solana address"; adb shell input text nonsense; tap "View wallet"; sleep 2; shot v3-bad; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; shot v4-back
-tap "Try a demo wallet"; sleep 16; tap "Skip"; sleep 22; shot v5-demo; dial; sleep 7; shot v6-dial
-tap "Simulate"; sleep 5; shot v7-sim-loading; sleep 14; shot v8-sim; tap "Done"; sleep 2; adb shell input swipe 120 1040 470 1040 250; sleep 14; shot v9-swipe-sim; tap "Done"; sleep 2
-tap "Wallet ›"; sleep 10; shot v10-list; adb shell input keyevent 4; sleep 3
-tap "Market"; sleep 14; shot v11-market; tap "Search"; sleep 4; tap "Search assets"; sleep 1; adb shell input text spyx; sleep 7; tap "SPYx" last; sleep 14; shot v12-focus
-tap "Buy"; sleep 2; shot v13-buy; tap "Simulate"; sleep 12; shot v14-buy-sim; tap "Done"; sleep 1; adb shell input keyevent 4; sleep 3
-adb shell am force-stop $P; adb shell am start -W -a android.intent.action.VIEW -d "tilt:///?w=none" $P >/dev/null; sleep 35; shot v15-remembered
-adb shell input keyevent 4; sleep 4; shot v16-back-to-connect; top v16; tap "Connect wallet"; sleep 5; shot v17-connect-works
-# connected wallet: everything that was there before
-wallet $W; sleep 24; shot c1-market; tap "My portfolio"; sleep 24; shot c2-portfolio; tap "Simulate"; sleep 18; shot c3-sim; tap "Done"; sleep 2
-adb shell input swipe 120 1040 470 1040 250; sleep 12; shot c4-confirm; tap "Split into smaller swaps over time (TWAP)"; sleep 4; tap "Schedule TWAP"; sleep 14; tap "Done"; sleep 5; shot c5-banner
-tap "Activity ›"; sleep 5; tap "TWAP"; sleep 3; tap "Sign slice 1"; sleep 16; shot c6-sign; tap "Cancel plan"; sleep 7; shot c7-cancelled; adb shell input keyevent 4; sleep 4
-tap "My portfolio"; sleep 8; tap "View any wallet ›"; sleep 2; tap "Try a demo wallet"; sleep 25; shot c8-viewing; adb shell input keyevent 4; sleep 12; shot c9-own-again; tap "Wallet ›"; sleep 9; shot c10-wallet
-wallet BDwVe8kinogyLZ4AQwA4yf1FdvEmSca6YLKNojBp6mvm; sleep 14; tap "My portfolio"; sleep 14; shot r5-dust; tap "Wallet ›"; sleep 7; shot r6-dust-list
-adb shell settings put system font_scale 1.3; wallet none; sleep 14; shot r7-bigfont-connect; tap "Try a demo wallet"; sleep 35; shot r8-bigfont; tap "Simulate"; sleep 18; shot r9-bigfont-sim; adb shell settings put system font_scale 1.0
+wallet none; sleep 14; tap "Try a demo wallet"; sleep 16; tap "Skip"; sleep 24; shot w1-demo
+tap "Simulate"; sleep 18; shot w2-sim; tap "Simulate it in slices over time (TWAP)"; sleep 20; shot w3-twap-sim; tap "Simulate it as one swap"; sleep 12; shot w4-back; tap "Done"; sleep 2
+tap "Market"; sleep 12; tap "Search"; sleep 4; tap "Search assets"; sleep 1; adb shell input text nvda; sleep 7; tap "NVDAx" last; sleep 16; shot w5-pnl; tap "Hedge"; sleep 16; shot w6-focus-hedge
+wallet $W; sleep 24; tap "My portfolio"; sleep 26; shot w7-own; adb shell input swipe 120 1040 470 1040 250; sleep 12; shot w8-confirm
+adb shell settings put system font_scale 1.3; wallet $H; sleep 24; tap "My portfolio"; sleep 24; shot w9-bigfont; adb shell settings put system font_scale 1.0
 else
-bar; wallet $H; sleep 20; tap "Skip"; sleep 25; shot s1-market; tap "7d"; sleep 16; shot s1b-7d; tap "30d"; sleep 16; shot s1c-30d; tap "24h"; sleep 8
-tap "US market Open ›" || tap "US market Closed ›"; sleep 12; shot s5-drift; tap "All"; sleep 4
-tap "Search"; sleep 5; tap "Search assets"; sleep 1; adb shell input text nvda; sleep 8; tap "NVDAx" last; sleep 20; shot s4-focus; adb shell input keyevent 4; sleep 5
-tap "My portfolio"; sleep 35; shot s2-portfolio; dial; sleep 10; shot s2b-dial
-tap "Simulate"; sleep 25; shot s3-sim; tap "Done"; sleep 3
-tap "7d"; sleep 25; shot s2c-7d; tap "24h"; sleep 10
-XY=$(python3 -c "print('240 2080 960 2080')"); adb shell input swipe $XY 250; sleep 14; shot s3b-confirm
-tap "Split into smaller swaps over time (TWAP)"; sleep 4; shot s6a-twap; tap "Schedule TWAP"; sleep 16; shot s6b-made; tap "Done"; sleep 6; tap "Activity ›"; sleep 6; tap "TWAP"; sleep 4; shot s6-twap; tap "Cancel plan"; sleep 5
+bar
+if [ "$MODE" = shots-a ]; then
+wallet $H; sleep 20; tap "Skip"; sleep 20; tap "My portfolio"; sleep 45; dial; sleep 12; shot s2-dial; tap "Simulate"; sleep 25; shot s3-sim
+tap "Simulate it in slices over time (TWAP)"; sleep 30; shot s6-twap
+else
+wallet $H; sleep 20; tap "Skip"; sleep 30; shot s1-market; tap "US market Open ›" || tap "US market Closed ›"; sleep 15; shot s5-drift; tap "All"; sleep 4
+tap "Search"; sleep 5; tap "Search assets"; sleep 1; adb shell input text nvda; sleep 8; tap "NVDAx" last; sleep 25; shot s4-focus
+fi
 fi
 finish
