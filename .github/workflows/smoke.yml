@@ -3,7 +3,7 @@ on: { push: { branches: [focus-smoke] } }
 env: { EXPO_PUBLIC_API_URL: https://api.pitchook.xyz, EXPO_PUBLIC_APP_URI: https://pitchook.xyz, NODE_ENV: production }
 jobs:
   test:
-    strategy: { fail-fast: false, matrix: { mode: [p1, p2, p3, f1, f2, f3] } }
+    strategy: { fail-fast: false, matrix: { mode: [p1, p2, p3, p4, d1, d2] } }
     env: { MODE: "${{ matrix.mode }}" }
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
