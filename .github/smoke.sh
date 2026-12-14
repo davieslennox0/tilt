@@ -52,21 +52,17 @@ print(x,y,int(x*1.75),y+int(h*1.6),900)
 PY
 )
 }
-if [ "$MODE" = small ]; then
+# guide dismissed and data warmed at a light resolution, then the real thing
 adb shell wm size 540x1200; adb shell wm density 240; sleep 3
-wallet none; sleep 14; tap "Try a demo wallet"; sleep 16; tap "Skip"; sleep 24; shot w1-demo
-tap "Simulate"; sleep 18; shot w2-sim; tap "Simulate it in slices over time (TWAP)"; sleep 20; shot w3-twap-sim; tap "Simulate it as one swap"; sleep 12; shot w4-back; tap "Done"; sleep 2
-tap "Market"; sleep 12; tap "Search"; sleep 4; tap "Search assets"; sleep 1; adb shell input text nvda; sleep 7; tap "NVDAx" last; sleep 16; shot w5-pnl; tap "Hedge"; sleep 16; shot w6-focus-hedge
-wallet $W; sleep 24; tap "My portfolio"; sleep 26; shot w7-own; adb shell input swipe 120 1040 470 1040 250; sleep 12; shot w8-confirm
-adb shell settings put system font_scale 1.3; wallet $H; sleep 24; tap "My portfolio"; sleep 24; shot w9-bigfont; adb shell settings put system font_scale 1.0
-else
-bar
-case $MODE in shots-a|shots-c)
-wallet $H; sleep 60; calm; tap "Skip"; sleep 15; tap "My portfolio"; sleep 60; calm; shot s2-portfolio; dial; sleep 20; shot s2-dial; tap "Simulate"; sleep 35; shot s3-sim
-tap "Simulate it in slices over time (TWAP)"; sleep 35; shot s6-twap;;
+wallet $H; sleep 25; tap "Skip"; sleep 5; tap "My portfolio"; sleep 25; shot warm; adb shell am force-stop $P
+adb shell wm size reset; adb shell wm density reset; sleep 6; bar; adb shell wm size; adb shell wm density
+calm() { for k in 1 2 3; do adb shell dumpsys window | grep -q "Application Not Responding" || return 0; echo "WAIT DIALOG"; adb shell input tap 316 1334; sleep 15; done; }
+press() { calm; echo "press $1 $2"; adb shell input tap $1 $2; sleep $3; calm; }
+wallet $H; sleep 50
+case $MODE in p*)
+press 785 416 45; shot s2-portfolio; calm; adb shell input swipe 540 1638 900 1690 1200; sleep 20; shot s2-dial
+press 899 2080 30; shot s3-sim; press 540 2185 30; shot s6-twap; sleep 15; shot s6-twap2;;
 *)
-wallet $H; sleep 60; calm; tap "Skip"; sleep 30; shot s1-market; tap "US market Open ›" || tap "US market Closed ›"; sleep 20; shot s5-drift; tap "All"; sleep 10; calm
-tap "Search"; sleep 8; tap "Search assets"; sleep 3; adb shell input text nvda; sleep 12; calm; tap "NVDAx" last; sleep 35; shot s4-focus;;
+shot s1-market; press 850 2090 40; shot s4-focus; sleep 20; shot s4-focus2;;
 esac
-fi
 finish
