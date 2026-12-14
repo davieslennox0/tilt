@@ -1,0 +1,24 @@
+name: demo-video
+on: { push: { branches: [demo-video] }, workflow_dispatch: {} }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { apk: [release, x86] } }
+    permissions: { contents: read, actions: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: test-apk, run-id: 49337386049, path: x86, github-token: "${{ github.token }}" }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          curl -fsSLo release.apk https://pitchook.xyz/tilt.apk
+          curl -fsSLo wallet.apk "https://github.com/solana-mobile/mobile-wallet-adapter/releases/download/%40solana-mobile%2Fmobile-wallet-adapter-walletlib%401.4.7/fakewallet-v1-debug.apk"
+          if [ "${{ matrix.apk }}" = x86 ]; then cp x86/*.apk tilt.apk; else cp release.apk tilt.apk; fi
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: google_apis, cores: 4, arch: x86_64, profile: pixel_7, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: bash demo/probe.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-${{ matrix.apk }}", path: out/ }
