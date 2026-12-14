@@ -8,9 +8,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native'
+import { Text } from '@/components/text'
 import { TwapRow } from '@/features/twap/twap-ui'
 import { useTwaps } from '@/features/twap/use-twap'
 import { useQuery } from '@tanstack/react-query'

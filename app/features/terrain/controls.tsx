@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
+import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import * as Haptics from 'expo-haptics'
 import { GestureDetector, usePanGesture, useTapGesture, useExclusiveGestures } from 'react-native-gesture-handler'
 import { theme } from '@/constants/theme'

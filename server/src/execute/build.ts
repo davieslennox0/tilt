@@ -8,6 +8,7 @@ import {
 } from '@solana/web3.js'
 import bs58 from 'bs58'
 import type { ApiInstruction, BuildResponse } from '../jupiter/client.js'
+import { DRIFT_THRESHOLD } from '../risk/xstock.js'
 import { WSOL_MINT } from '../solana/rpc.js'
 
 /** Quotes older than this are never built. Blockhash expiry is set to match (~50 slots ≈ 20 s). */
@@ -20,10 +21,16 @@ export const SOL_FEE_RESERVE_LAMPORTS = 20_000_000n
 export const MAX_LEGS = 10
 export const MAX_CU = 1_400_000
 
-/** Spec: slippage = clamp(impact_bps × 1.5, 30, 300). */
-export function slippageBps(impact: number): number {
-  return Math.min(300, Math.max(30, Math.round(impact * 10_000 * 1.5)))
+/**
+ * Spec: slippage = clamp(impact_bps × 1.5, 30, 300). An xStock trading more than 0.5% away from CoinGecko's
+ * price gets that gap added on top, still capped at 300.
+ */
+export function slippageBps(impact: number, drift: number | null = null): number {
+  const base = Math.max(30, Math.round(impact * 10_000 * 1.5))
+  return Math.min(300, base + driftBps(drift))
 }
+export const driftBps = (drift: number | null) =>
+  drift != null && Math.abs(drift) > DRIFT_THRESHOLD ? Math.round(Math.abs(drift) * 10_000) : 0
 
 /** `raw` (absolute base units, used by TWAP slices) overrides `pct` when present. */
 export type Action = {

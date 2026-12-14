@@ -19,7 +19,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.syketex.tilt",
-      "versionCode": 3,
+      "versionCode": 4,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -38,7 +38,32 @@
           "skipOnboarding": true
         }
       ],
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Inter",
+                "fontDefinitions": [
+                  { "path": "./assets/fonts/Inter_400Regular.ttf", "weight": 400 },
+                  { "path": "./assets/fonts/Inter_600SemiBold.ttf", "weight": 600 },
+                  { "path": "./assets/fonts/Inter_700Bold.ttf", "weight": 700 },
+                  { "path": "./assets/fonts/Inter_800ExtraBold.ttf", "weight": 800 }
+                ]
+              },
+              {
+                "fontFamily": "JetBrains Mono",
+                "fontDefinitions": [
+                  { "path": "./assets/fonts/JetBrainsMono_500Medium.ttf", "weight": 400 },
+                  { "path": "./assets/fonts/JetBrainsMono_700Bold.ttf", "weight": 700 },
+                  { "path": "./assets/fonts/JetBrainsMono_800ExtraBold.ttf", "weight": 800 }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
@@ -62,7 +87,8 @@
           "defaultChannel": "default"
         }
       ],
-      "./plugins/without-r8"
+      "./plugins/without-r8",
+      "./plugins/wallet-connect-timeout"
     ],
     "experiments": {
       "reactCompiler": true,

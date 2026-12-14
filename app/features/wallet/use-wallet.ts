@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { useAuthorization, useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { reportCrash } from '@/crash-guard'
-import { WalletAction, walletMessage } from './wallet-error'
+import { timedOut, WalletAction, walletMessage } from './wallet-error'
 
 type NativeError = Error & {
   code?: unknown
@@ -21,6 +21,19 @@ export const useWalletBusy = () =>
     (w) => (watchers.add(w), () => watchers.delete(w)),
     () => busy,
   )
+
+/** Resolves once Tilt is in front again, or after 3 s. */
+const inFront = () =>
+  new Promise<void>((done) => {
+    if (AppState.currentState === 'active') return done()
+    const finish = () => {
+      clearTimeout(timer)
+      sub.remove()
+      done()
+    }
+    const timer = setTimeout(finish, 3_000)
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && finish())
+  })
 
 /** A connection slower than this is reported even when it works, to show which step was slow. */
 const SLOW_MS = 15_000
@@ -62,14 +75,24 @@ export function useWallet() {
     ...wallet,
     connect: useCallback(
       () =>
-        session('connect', (mark) =>
-          connectAnd(async (w) => {
-            mark('linked') // the wallet is up and talking to us; from here it waits for approval
-            const account = await authorizeSession(w)
-            mark('approved')
-            return account
-          }),
-        ),
+        session('connect', async (mark) => {
+          const attempt = () =>
+            connectAnd(async (w) => {
+              mark('linked') // the wallet is up and talking to us; from here it waits for approval
+              const account = await authorizeSession(w)
+              mark('approved')
+              return account
+            })
+          try {
+            return await attempt()
+          } catch (e) {
+            // Phantom can take a request and never answer; asking again works. Connecting twice is harmless.
+            if (!timedOut(e)) throw e
+            mark('retry')
+            await inFront()
+            return attempt()
+          }
+        }),
       [connectAnd, authorizeSession],
     ),
     signAndSendTransactions: useCallback(

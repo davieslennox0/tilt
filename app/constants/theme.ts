@@ -8,3 +8,6 @@ export const theme = {
   warn: '#f5a524',
   danger: '#f87171',
 }
+
+/** Bundled by the expo-font plugin in app.json. */
+export const font = { ui: 'Inter', mono: 'JetBrains Mono' }

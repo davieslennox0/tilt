@@ -1,5 +1,6 @@
 import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import { theme } from '@/constants/theme'
 import { ConnectButton } from './connect-button'
 

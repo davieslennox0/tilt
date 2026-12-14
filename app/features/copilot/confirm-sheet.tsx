@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import { amount, buildError } from './format'
@@ -73,6 +74,11 @@ export function ConfirmSheet({
                 />
                 <Row label="Price impact" value={percent(l.impactBps)} warn={l.impactBps >= 100} />
                 <Row label="Max slippage" value={percent(l.slippageBps)} />
+                {l.driftBps ? (
+                  <Text style={s.warn}>
+                    Wider slippage guardrail: this stock trades {percent(l.driftBps)} away from CoinGecko&apos;s price.
+                  </Text>
+                ) : null}
                 <Row label="Route" value={l.route.join(' → ') || '—'} />
               </View>
             ))}

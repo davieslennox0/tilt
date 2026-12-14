@@ -36,6 +36,8 @@ export type BuiltLeg = {
   minOutAmount: string
   impactBps: number
   slippageBps: number
+  /** set when an xStock's gap to CoinGecko's price raised the slippage cap */
+  driftBps?: number
   route: string[]
   quotedAt: number
   lastValidBlockHeight: number

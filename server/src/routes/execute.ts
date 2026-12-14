@@ -3,13 +3,14 @@ import { z } from 'zod'
 import { TieredCache } from '../lib/cache.js'
 import { CoinGecko } from '../coingecko/client.js'
 import { Jupiter, USDC_MINT } from '../jupiter/client.js'
-import { tokensMulti } from '../coingecko/onchain.js'
-import { loadRegistry } from '../risk/xstock.js'
+import { deepestPool, tokensMulti } from '../coingecko/onchain.js'
+import { computeDrift, loadRegistry, type Registry, simplePrices, usMarketOpen } from '../risk/xstock.js'
 import { isPubkey, SolanaRpc } from '../solana/rpc.js'
 import { buildAllowlist } from '../copilot/cards.js'
 import {
   assemble,
   BLOCKHASH_SLOTS_TO_EXPIRY,
+  driftBps,
   MAX_CU,
   MAX_INSTANT_IMPACT,
   MAX_QUOTE_AGE_MS,
@@ -48,6 +49,8 @@ export type BuiltLeg = {
   minOutAmount: string
   impactBps: number
   slippageBps: number
+  /** set when an xStock's gap to CoinGecko's price raised the slippage cap */
+  driftBps?: number
   route: string[]
   quotedAt: number
   lastValidBlockHeight: number
@@ -60,6 +63,28 @@ export type BuildDeps = { rpc: SolanaRpc; jup?: Jupiter; cg: CoinGecko; cache: T
 export type BuildOutcome =
   | { ok: true; legs: BuiltLeg[]; errors: { inputMint: string; outputMint: string; error: string }[]; minContextSlot: number; expiresAt: number }
   | { ok: false; status: number; body: Record<string, unknown> }
+
+/** Pool price vs CoinGecko price per xStock. Only widens slippage, so a failed lookup must not block the swap. */
+async function driftOf(cg: CoinGecko, registry: Registry, mints: string[]): Promise<Map<string, number | null>> {
+  const xs = [...new Set(mints)].filter((m) => registry.xstocks[m])
+  if (!xs.length) return new Map()
+  try {
+    const [px, pools] = await Promise.all([
+      simplePrices(cg, xs.map((m) => registry.xstocks[m].id)),
+      Promise.all(xs.map((m) => deepestPool(cg, m))),
+    ])
+    const closed = !usMarketOpen()
+    return new Map(
+      xs.map((mint, i) => {
+        const { id, symbol } = registry.xstocks[mint]
+        const d = computeDrift({ mint, symbol, coinId: id, dexPriceUsd: pools[i]?.priceUsd ?? null }, px[id], closed)
+        return [mint, d.drift]
+      }),
+    )
+  } catch {
+    return new Map()
+  }
+}
 
 /**
  * Re-quote and build every leg of `action` for `owner` from live balances.
@@ -82,6 +107,7 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
   const { legs, skipped } = planLegs(action, balances)
   if (legs.length === 0) return { ok: false, status: 400, body: { error: 'nothing_to_execute', skipped } }
 
+  const drift = await driftOf(deps.cg, registry, legs.flatMap((l) => [l.inputMint, l.outputMint]))
   const built: BuiltLeg[] = []
   const errors: { inputMint: string; outputMint: string; error: string }[] = [
     ...skipped.map((s) => ({ inputMint: s.mint, outputMint: '', error: s.reason })),
@@ -100,7 +126,8 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         fail(`impact_${Math.round(q.impact * 10_000)}bps_use_twap`)
         continue
       }
-      const slip = slippageBps(q.impact)
+      const gap = Math.max(...[leg.inputMint, leg.outputMint].map((m) => Math.abs(drift.get(m) ?? 0)))
+      const slip = slippageBps(q.impact, gap)
       // 2. build with that slippage; the build response re-prices the route too
       const b = await jup.build({ ...leg, amount: leg.amount, taker: owner, slippageBps: slip })
       if (Date.now() - q.quotedAt > MAX_QUOTE_AGE_MS) {
@@ -129,6 +156,7 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         minOutAmount: b.otherAmountThreshold,
         impactBps: Math.round(q.impact * 10_000),
         slippageBps: slip,
+        ...(driftBps(gap) ? { driftBps: driftBps(gap) } : {}),
         route: b.routePlan.map((r) => r.swapInfo.label),
         quotedAt: q.quotedAt,
         lastValidBlockHeight: b.blockhashWithMetadata.lastValidBlockHeight,

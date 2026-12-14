@@ -23,7 +23,10 @@ import {
   portfolioVolAnn,
   sliderWeights,
   SECONDS_PER_YEAR,
+  tetherMin,
   tethers,
+  topMovers,
+  driftRing,
   zoneOf,
 } from './math'
 
@@ -63,6 +66,17 @@ describe('encodings', () => {
       [1, 2],
     ])
     expect(t[0].strength).toBeCloseTo(0.8, 10)
+    expect(tethers(3, (i, j) => R[i][j], tetherMin('7d')).map((x) => [x.i, x.j])).toEqual([[0, 1]])
+    expect([tetherMin('30d'), tetherMin('24h'), tetherMin('5m')]).toEqual([0.75, 0.5, 0.5])
+  })
+  it('picks the biggest movers either way and skips flat or unknown ones', () => {
+    expect(topMovers([0.01, -0.2, null, 0.05, 0, 0.1])).toEqual([1, 5, 3])
+    expect(topMovers([null, 0, 0.02])).toEqual([2])
+  })
+  it('drift ring grows with the gap, both signs, and stops at 1.5%', () => {
+    expect(driftRing(0.01)).toBeGreaterThan(driftRing(0.002))
+    expect(driftRing(-0.01)).toBe(driftRing(0.01))
+    expect(driftRing(0.3)).toBe(driftRing(0.015))
   })
 })
 

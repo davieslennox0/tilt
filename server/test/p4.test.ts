@@ -161,6 +161,13 @@ describe('execute', () => {
     expect(slippageBps(0.5)).toBe(300)
   })
 
+  it('an xStock more than 0.5% off its CoinGecko price gets the gap added, still capped at 300', () => {
+    expect(slippageBps(0, 0.004)).toBe(30)
+    expect(slippageBps(0, 0.01)).toBe(130)
+    expect(slippageBps(0, -0.01)).toBe(130)
+    expect(slippageBps(0.01, 0.2)).toBe(300)
+  })
+
   it('plans legs from live balances, splits by weight, keeps a SOL fee reserve', () => {
     const bal = new Map([
       [WSOL_MINT, 1_000_000_000n],

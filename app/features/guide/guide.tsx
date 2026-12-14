@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { theme } from '@/constants/theme'
 import { DOWN, UP } from '@/features/terrain/math'
@@ -11,7 +12,7 @@ const STEPS: { title: string; body: string; art?: React.ReactNode }[] = [
   },
   {
     title: 'Reading a candle',
-    body: 'Green is up and red is down over the time range you pick. The thick part runs from the opening price to the live price, and the thin line shows the high and low. A white cap marks a move too big to draw to scale. An amber dot means the US stock market is closed.',
+    body: 'Green is up and red is down over the time range you pick. The thick part runs from the opening price to the live price, and the thin line shows the high and low. A white cap marks a move too big to draw to scale. The three biggest movers have a beam of light. An amber dot means the US stock market is closed.',
     art: (
       <View style={{ flexDirection: 'row', gap: 28 }}>
         <MiniCandle color={UP} wick={62} body={34} lift={14} />
@@ -29,7 +30,7 @@ const STEPS: { title: string; body: string; art?: React.ReactNode }[] = [
   },
   {
     title: 'Find any asset',
-    body: 'Tap Search to browse Solana tokens and stocks, or type a name. Choose one to put it on the map.',
+    body: 'Tap Search to browse Solana tokens and stocks, or type a name. Choose one to put it on the map. Tap “US market” to see how far each stock trades from its reference price.',
   },
   {
     title: 'Your portfolio',

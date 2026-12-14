@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '@/components/text'
 import { ellipsify } from '@/utils/ellipsify'
 import React from 'react'
 import { AccountFeatureGetBalance } from '@/features/account/account-feature-get-balance'

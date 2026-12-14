@@ -1,10 +1,11 @@
 import { fetchData } from '@/features/net/fetch-data'
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { Text } from '@/components/text'
 import { useQuery } from '@tanstack/react-query'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppConfig } from '@/constants/app-config'
-import { theme } from '@/constants/theme'
+import { font, theme } from '@/constants/theme'
 import { price } from './market-ui'
 import { MAX_PICKS } from './use-picks'
 
@@ -149,6 +150,7 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingTop: 12 },
   input: {
     flex: 1,
+    fontFamily: font.ui,
     color: theme.text,
     backgroundColor: theme.card,
     borderWidth: 1,

@@ -117,11 +117,11 @@ export class CrashScreen extends React.Component {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0b0d10', padding: 20, paddingTop: 64, paddingBottom: 48, gap: 12 },
-  title: { color: '#f87171', fontSize: 22, fontWeight: '800' },
-  hint: { color: '#8a93a0', fontSize: 13 },
+  title: { fontFamily: 'Inter', color: '#f87171', fontSize: 22, fontWeight: '800' },
+  hint: { fontFamily: 'Inter', color: '#8a93a0', fontSize: 13 },
   box: { flex: 1, backgroundColor: '#14171c', borderRadius: 12, padding: 12 },
-  message: { color: '#eef1f5', fontSize: 14, fontWeight: '700', marginBottom: 10 },
-  stack: { color: '#8a93a0', fontSize: 11 },
+  message: { fontFamily: 'Inter', color: '#eef1f5', fontSize: 14, fontWeight: '700', marginBottom: 10 },
+  stack: { fontFamily: 'JetBrains Mono', color: '#8a93a0', fontSize: 11 },
   btn: { backgroundColor: '#4ade80', borderRadius: 12, padding: 14, alignItems: 'center' },
-  btnText: { color: '#0b0d10', fontWeight: '800' },
+  btnText: { fontFamily: 'Inter', color: '#0b0d10', fontWeight: '800' },
 })

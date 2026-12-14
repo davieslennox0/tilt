@@ -1,6 +1,7 @@
 import { fetchData } from '@/features/net/fetch-data'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import * as Haptics from 'expo-haptics'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -22,6 +23,7 @@ import {
   candleScale,
   candleShape,
   covAccessor,
+  driftRing,
   elevation,
   LabelBox,
   layout,
@@ -33,6 +35,8 @@ import {
   rowPlace,
   sliderWeights,
   tethers as buildTethers,
+  tetherMin,
+  topMovers,
   widthFromLiquidity,
   widthFromWeight,
 } from './math'
@@ -91,6 +95,8 @@ export function TerrainScreen({
 }) {
   const [mode, setMode] = useState<Mode>('market')
   const [filter, setFilter] = useState<MarketFilter>('all')
+  /** amber rings sized by each xStock's gap to the CoinGecko price */
+  const [showDrift, setShowDrift] = useState(false)
   const [tf, setTf] = useState<Timeframe>('24h')
   const [slider, setSlider] = useState(0.5)
   /** One asset fills the view once it is on the map; until then it is still being added. */
@@ -150,7 +156,7 @@ export function TerrainScreen({
         assets.map((a) => a.mint),
         rho,
       ),
-      tethers: buildTethers(assets.length, rho),
+      tethers: buildTethers(assets.length, rho, tetherMin(r.tf)),
       cov: covAccessor(r, assets),
       rhoSol: assets.map((_, i) => (idx[i] < 0 || solIdx < 0 ? null : (r.matrix.rho[idx[i]]?.[solIdx] ?? null))),
       w0: assets.map((a) => a.weight),
@@ -185,6 +191,8 @@ export function TerrainScreen({
     if (!view || view.peaks.length !== live.length) return []
     const stocks = new Set(map?.xstocks.map((x) => x.mint))
     const scale = candleScale(live.map((a) => a.candle))
+    const movers = topMovers(live.map((a) => candleChange(a.candle)))
+    const drift = new Map(map?.xstocks.map((x) => [x.mint, x.drift]))
     return live.map((a, i) => ({
       id: a.mint,
       label: a.symbol,
@@ -194,8 +202,10 @@ export function TerrainScreen({
       width: view.peaks[i].width,
       color: candleColor(candleChange(a.candle)),
       offHours: !!map?.marketClosed && (stocks.has(a.mint) || ('kind' in a && a.kind === 'xstock')),
+      beam: movers.includes(i),
+      ring: isMarket && showDrift && drift.get(a.mint) != null ? driftRing(drift.get(a.mint)!) : null,
     }))
-  }, [view, live, map, focusIdx, axis])
+  }, [view, live, map, focusIdx, axis, isMarket, showDrift])
 
   const sceneFocus = useMemo<Focus | null>(() => {
     if (!view || !base || !nodes[focusIdx]) return null
@@ -226,6 +236,7 @@ export function TerrainScreen({
     setSearching(false)
     setMode('market')
     setFilter('all')
+    setShowDrift(false)
     if (!onMap.has(a.mint)) add(a.mint)
     setFocus({ mint: a.mint, symbol: a.symbol })
   }
@@ -287,12 +298,18 @@ export function TerrainScreen({
           </View>
         </View>
         {isMarket ? (
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={s.muted}>US stock market</Text>
-            <Text style={[s.status, { color: market.data?.marketClosed ? theme.warn : theme.accent }]}>
-              {market.data ? (market.data.marketClosed ? 'Closed' : 'Open') : '—'}
+          <Pressable
+            style={[s.pill, { borderColor: market.data?.marketClosed ? theme.warn : theme.accent }]}
+            accessibilityRole="button"
+            accessibilityHint="Shows only stocks, with a ring for how far each trades from its reference price"
+            hitSlop={8}
+            disabled={!market.data}
+            onPress={() => (setFocus(null), setFilter('xstock'), setShowDrift(true), Haptics.selectionAsync())}
+          >
+            <Text style={[s.pillText, { color: market.data?.marketClosed ? theme.warn : theme.accent }]}>
+              {market.data ? `US market ${market.data.marketClosed ? 'Closed' : 'Open'} ›` : 'US market —'}
             </Text>
-          </View>
+          </Pressable>
         ) : !owner ? null : (
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.muted}>Projected vol</Text>
@@ -375,6 +392,11 @@ export function TerrainScreen({
             {map?.tf === '5m' && base?.tethers.length === 0 && (
               <Text style={s.chip}>Correlations need ≥1h of data</Text>
             )}
+            {isMarket && showDrift && !focused && (
+              <Text style={[s.chip, { color: theme.warn, borderColor: theme.warn }]}>
+                Ring size = gap to CoinGecko price
+              </Text>
+            )}
             {isMarket && focus && !focused && (
               <Text style={s.chip}>
                 {market.isFetching
@@ -429,7 +451,7 @@ export function TerrainScreen({
                       { id: 'xstock', label: 'xStocks' },
                       { id: 'crypto', label: 'Crypto' },
                     ]}
-                    onChange={(f) => (setFilter(f), setFocus(null))}
+                    onChange={(f) => (setFilter(f), setShowDrift(false), setFocus(null))}
                   />
                 </View>
                 <Pressable style={s.search} accessibilityRole="button" onPress={() => setSearching(true)}>
@@ -439,15 +461,16 @@ export function TerrainScreen({
               <MarketStrip
                 assets={live as MarketAsset[]}
                 held={held}
+                drift={showDrift ? market.data?.xstocks : undefined}
                 onSelect={(mint) => open(shown.findIndex((a) => a.mint === mint))}
               />
             </>
           ) : owner ? (
-            <CopilotStrip owner={owner} tf={tf} onTwap={onTwap ?? setTwapCard} />
+            <>
+              <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
+              <CopilotStrip owner={owner} tf={tf} onTwap={onTwap ?? setTwapCard} />
+            </>
           ) : null}
-          {!isMarket && owner && (
-            <ArcSlider value={slider} onChange={setSlider} projectedVolAnn={view?.projected ?? null} />
-          )}
         </>
       )}
       {owner && <TwapConfirm owner={owner} card={twapCard} pushToken={pushToken} onClose={() => setTwapCard(null)} />}
@@ -476,7 +499,8 @@ const s = StyleSheet.create({
   },
   brand: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: 4 },
   vol: { color: theme.text, fontSize: 22, fontWeight: '700' },
-  status: { fontSize: 18, fontWeight: '700' },
+  pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  pillText: { fontSize: 12, fontWeight: '700' },
   muted: { color: theme.muted, fontSize: 12 },
   navLink: { color: theme.accent, fontSize: 12, fontWeight: '600', marginTop: 2 },
   danger: { color: theme.danger, textAlign: 'center', paddingHorizontal: 24 },

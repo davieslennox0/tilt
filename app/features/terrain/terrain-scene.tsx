@@ -29,6 +29,10 @@ export type SceneNode = {
   color: string
   /** amber marker: the stock's home market is closed */
   offHours: boolean
+  /** one of the window's top movers: gets a beam of light */
+  beam: boolean
+  /** how far the amber drift ring reaches past the body; null for no ring */
+  ring: number | null
 }
 
 /** One bar of the history row, oldest first in the array. */
@@ -56,6 +60,7 @@ const FOCUS_MS = 600
 const GHOST = 0.15 // opacity of candles that have nothing to do with the focused one
 const FLATTEN = 0.8 // how far the hills sink in focus, so they don't hide the row
 const MAX_ROW = 180
+const BEAM = 3.2 // height of the light above a top mover
 const IDLE_MS = 5_000
 const SPIN = 0.1 // rad/s
 const BG = new THREE.Color('#0b0d10')
@@ -166,6 +171,27 @@ const P = new THREE.Vector3()
 const D = new THREE.Vector3()
 const C = new THREE.Color()
 const Y = new THREE.Vector3(0, 1, 0)
+/** Green and red candles give off their own colour; grey ones stay matt. */
+const glow = (shader: { fragmentShader: string }) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>',
+    `#include <emissivemap_fragment>
+    vec3 own = diffuseColor.rgb;
+    float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b));
+    totalEmissiveRadiance += own * 0.35 * smoothstep(0.1, 0.3, hue);`,
+  )
+}
+/** Open tube, white at the bottom and black at the top: drawn additively, it fades out upwards. */
+const beamGeometry = () => {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true)
+  const y = g.attributes.position as THREE.BufferAttribute
+  const c = new Float32Array(y.count * 3)
+  for (let i = 0; i < y.count; i++) c.fill(y.getY(i) > 0 ? 0 : 1, i * 3, i * 3 + 3)
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3))
+  return g
+}
+/** Two nested tubes make the edge look soft. */
+const BEAM_TUBES = [0.55, 0.22]
 const NONE = new THREE.Matrix4().makeScale(0, 0, 0)
 const FIELDS = ['x', 'z', 'y', 'low', 'bodyLow', 'bodyHigh', 'top', 'width'] as const
 
@@ -201,6 +227,10 @@ function Candles({
   const cap = useRef<THREE.InstancedMesh>(null)
   const dot = useRef<THREE.InstancedMesh>(null)
   const link = useRef<THREE.InstancedMesh>(null)
+  const beam = useRef<THREE.InstancedMesh>(null)
+  const ring = useRef<THREE.InstancedMesh>(null)
+  const tube = useMemo(beamGeometry, [])
+  useEffect(() => () => tube.dispose(), [tube])
   const byId = useRef(new Map<string, Live>())
   const dirty = useRef(true)
 
@@ -251,11 +281,21 @@ function Candles({
 
   useFrame((_, delta) => {
     const ls = live.current
-    const [b, e, w, c, d, h, k, gb, gw] = [body, edge, wick, cap, dot, hit, link, ghostBody, ghostWick].map(
-      (r) => r.current,
-    )
+    const [b, e, w, c, d, h, k, gb, gw, bm, rg] = [
+      body,
+      edge,
+      wick,
+      cap,
+      dot,
+      hit,
+      link,
+      ghostBody,
+      ghostWick,
+      beam,
+      ring,
+    ].map((r) => r.current)
     if (!dirty.current && fade.current === drawnFade.current) return
-    if (!b || !e || !w || !c || !d || !h || !k || !gb || !gw || ls.length !== targets.length) return
+    if (!b || !e || !w || !c || !d || !h || !k || !gb || !gw || !bm || !rg || ls.length !== targets.length) return
     const f = smooth((drawnFade.current = fade.current))
     const v = f > 0 ? view.current : null
     const isGhost = (i: number) => !!v && i !== v.focus.index && !v.focus.linked.has(i)
@@ -265,6 +305,8 @@ function Candles({
     let moving = false
     let caps = 0
     let dots = 0
+    let beams = 0
+    let rings = 0
     ls.forEach((l, i) => {
       const t = targets[i]
       for (const f of FIELDS) {
@@ -302,6 +344,20 @@ function Candles({
       h.setMatrixAt(i, M.compose(P.set(l.x, l.base + high / 2, l.z), ID, S.set(reach, high, reach)))
 
       if (ghost) return
+      if (nodes[i].beam)
+        for (const r of BEAM_TUBES) {
+          const high = BEAM * (1 - f) || 1e-6
+          bm.setMatrixAt(
+            beams,
+            M.compose(P.set(l.x, l.base + l.bodyHigh + high / 2, l.z), ID, S.set(l.width * r, high, l.width * r)),
+          )
+          bm.setColorAt(beams++, l.color)
+        }
+      const reachOut = nodes[i].ring
+      if (reachOut != null) {
+        const r = l.width * 0.71 + reachOut
+        rg.setMatrixAt(rings++, M.compose(P.set(l.x, l.base + l.bodyHigh + 0.02, l.z), ID, S.set(r, 1, r)))
+      }
       const capW = l.width * 0.75
       if (t.clampedTop) c.setMatrixAt(caps++, M.compose(P.set(l.x, l.base + l.top, l.z), ID, S.set(capW, 0.06, capW)))
       if (t.clampedBottom) c.setMatrixAt(caps++, M.compose(P.set(l.x, l.base + 0.03, l.z), ID, S.set(capW, 0.06, capW)))
@@ -328,8 +384,10 @@ function Candles({
     c.count = caps
     d.count = dots
     k.count = tethers.length
+    bm.count = beams
+    rg.count = rings
     gb.visible = gw.visible = f > 0
-    for (const m of [b, e, w, c, d, h, k, gb, gw]) {
+    for (const m of [b, e, w, c, d, h, k, gb, gw, bm, rg]) {
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
     }
@@ -342,7 +400,7 @@ function Candles({
     <group>
       <instancedMesh ref={body} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.45} metalness={0} />
+        <meshStandardMaterial roughness={0.45} metalness={0} onBeforeCompile={glow} />
       </instancedMesh>
       <instancedMesh ref={edge} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
@@ -350,15 +408,15 @@ function Candles({
       </instancedMesh>
       <instancedMesh ref={wick} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false}>
         <cylinderGeometry args={[1, 1, 1, 8, 1]} />
-        <meshStandardMaterial roughness={0.6} />
+        <meshStandardMaterial roughness={0.6} onBeforeCompile={glow} />
       </instancedMesh>
       <instancedMesh ref={ghostBody} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false} visible={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.45} transparent depthWrite={false} />
+        <meshStandardMaterial roughness={0.45} transparent depthWrite={false} onBeforeCompile={glow} />
       </instancedMesh>
       <instancedMesh ref={ghostWick} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false} visible={false}>
         <cylinderGeometry args={[1, 1, 1, 8, 1]} />
-        <meshStandardMaterial roughness={0.6} transparent depthWrite={false} />
+        <meshStandardMaterial roughness={0.6} transparent depthWrite={false} onBeforeCompile={glow} />
       </instancedMesh>
       <instancedMesh ref={cap} args={[undefined, undefined, MAX_CANDLES * 2]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
@@ -371,6 +429,21 @@ function Candles({
       <instancedMesh ref={link} args={[undefined, undefined, links]} frustumCulled={false}>
         <cylinderGeometry args={[1, 1, 1, 6, 1]} />
         <meshBasicMaterial />
+      </instancedMesh>
+      <instancedMesh ref={beam} args={[tube, undefined, MAX_CANDLES * 2]} frustumCulled={false}>
+        <meshBasicMaterial
+          vertexColors
+          transparent
+          opacity={0.3}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          fog={false}
+        />
+      </instancedMesh>
+      <instancedMesh ref={ring} args={[undefined, undefined, MAX_CANDLES]} frustumCulled={false}>
+        <cylinderGeometry args={[1, 1, 0.05, 40, 1, true]} />
+        <meshBasicMaterial color="#f5a524" side={THREE.DoubleSide} />
       </instancedMesh>
       <instancedMesh ref={hit} args={[undefined, undefined, MAX_CANDLES]} visible={false} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
@@ -432,11 +505,11 @@ function HistoryRow({ focus, base, fade }: { focus: Focus | null; base: number; 
     <group>
       <instancedMesh ref={body} args={[undefined, undefined, MAX_ROW]} frustumCulled={false} visible={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.45} metalness={0} />
+        <meshStandardMaterial roughness={0.45} metalness={0} onBeforeCompile={glow} />
       </instancedMesh>
       <instancedMesh ref={wick} args={[undefined, undefined, MAX_ROW]} frustumCulled={false} visible={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.6} />
+        <meshStandardMaterial roughness={0.6} onBeforeCompile={glow} />
       </instancedMesh>
       <mesh ref={rail} visible={false}>
         <boxGeometry args={[1, 1, 1]} />

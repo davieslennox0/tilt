@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { Text } from '@/components/text'
 import * as Haptics from 'expo-haptics'
-import { theme } from '@/constants/theme'
+import { font, theme } from '@/constants/theme'
 import { ConfirmSheet } from '@/features/copilot/confirm-sheet'
 import { CopilotStrip } from '@/features/copilot/copilot-strip'
 import type { Card } from '@/features/copilot/copilot-types'
@@ -123,6 +124,12 @@ export function FocusPanel({
           {c && (
             <Text style={s.muted}>
               O {price(c.o)} · H {price(c.h)} · L {price(c.l)} · C {price(c.c)}
+            </Text>
+          )}
+          {drift?.flagged && drift.drift != null && (
+            <Text style={[s.muted, { color: theme.warn }]}>
+              Trades {pct(Math.abs(drift.drift))} {drift.drift > 0 ? 'above' : 'below'} CoinGecko&apos;s price, so swaps
+              use a wider slippage guardrail.
             </Text>
           )}
           {asset.lowConfidence && (
@@ -297,6 +304,7 @@ const s = StyleSheet.create({
   },
   input: {
     flex: 1.4,
+    fontFamily: font.mono,
     color: theme.text,
     backgroundColor: theme.bg,
     borderWidth: 1,

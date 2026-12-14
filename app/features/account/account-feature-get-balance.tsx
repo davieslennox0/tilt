@@ -1,4 +1,4 @@
-import { Text } from 'react-native'
+import { Text } from '@/components/text'
 import { LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js'
 import { useAccountGetBalance } from '@/features/account/use-account-get-balance'
 import { appStyles } from '@/constants/app-styles'

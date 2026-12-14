@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import { useWallet } from '@/features/wallet/use-wallet'
 import { theme } from '@/constants/theme'
 
@@ -23,7 +24,11 @@ export function ConnectButton() {
       <Pressable style={[s.btn, busy && { opacity: 0.6 }]} disabled={busy} onPress={onPress}>
         {busy ? <ActivityIndicator color={theme.bg} /> : <Text style={s.btnText}>Connect wallet</Text>}
       </Pressable>
-      {busy && <Text style={s.hint}>Waiting for your wallet. Unlock it if asked, then approve Tilt.</Text>}
+      {busy && (
+        <Text style={s.hint}>
+          Approve Tilt in your wallet. If nothing happens after you approve, wait: Tilt asks again by itself.
+        </Text>
+      )}
       {error && <Text style={s.error}>{error}</Text>}
     </View>
   )

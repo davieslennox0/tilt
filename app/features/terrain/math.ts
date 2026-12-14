@@ -5,7 +5,8 @@
 import type { AssetRisk, Bar, Candle, RiskResult, Timeframe } from './risk-types'
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600
-export const TETHER_MIN_RHO = 0.5
+/** Longer windows are smoother, so more pairs look correlated: ask for more there. */
+export const tetherMin = (tf: Timeframe) => (tf === '7d' || tf === '30d' ? 0.75 : 0.5)
 export const WORLD = 3.6 // layout radius in world units
 /** Candles closer than this overlap. */
 const MIN_GAP = 0.95
@@ -82,6 +83,19 @@ export function elevation(volAnn: number | null): number {
   if (volAnn == null) return 0.08
   return Math.sqrt(Math.min(Math.max(volAnn, 0), 4) / 4)
 }
+
+/** The n assets that moved most, either way, biggest first. */
+export function topMovers(changes: (number | null)[], n = 3): number[] {
+  return changes
+    .map((c, i) => ({ i, move: c == null ? 0 : Math.abs(c) }))
+    .filter((x) => x.move >= DOJI)
+    .sort((a, b) => b.move - a.move)
+    .slice(0, n)
+    .map((x) => x.i)
+}
+
+/** How far the drift ring reaches past the candle: grows with |drift|, full size at 1.5%. */
+export const driftRing = (drift: number) => 0.08 + 0.5 * Math.min(1, Math.abs(drift) / 0.015)
 
 // --- candles ---------------------------------------------------------------------
 
@@ -291,14 +305,13 @@ export function placeLabels<T extends LabelBox>(boxes: T[], bodies: Rect[] = [],
 
 export type Tether = { i: number; j: number; rho: number; strength: number }
 
-/** Tethers between assets with |ρ| > 0.5; strength 0..1 maps 0.5..1. */
-export function tethers(n: number, rho: (i: number, j: number) => number | null): Tether[] {
+/** Tethers between assets with |ρ| > min; strength 0..1 maps min..1. */
+export function tethers(n: number, rho: (i: number, j: number) => number | null, min = 0.5): Tether[] {
   const out: Tether[] = []
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
       const r = rho(i, j)
-      if (r != null && Math.abs(r) > TETHER_MIN_RHO)
-        out.push({ i, j, rho: r, strength: (Math.abs(r) - TETHER_MIN_RHO) / (1 - TETHER_MIN_RHO) })
+      if (r != null && Math.abs(r) > min) out.push({ i, j, rho: r, strength: (Math.abs(r) - min) / (1 - min) })
     }
   return out
 }

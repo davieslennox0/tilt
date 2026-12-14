@@ -1,5 +1,6 @@
 import React from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '@/components/text'
 import { NetworkFeatureGetVersion } from './network-feature-get-version'
 import { NetworkFeatureGetGenesisHash } from './network-feature-get-genesis-hash'
 import { NetworkUiSelect } from './network-ui-select'

@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/text'
 import * as Haptics from 'expo-haptics'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import { theme } from '@/constants/theme'
+import { font, theme } from '@/constants/theme'
 import type { Timeframe } from '@/features/terrain/risk-types'
 import type { Card } from './copilot-types'
 import { ConfirmSheet } from './confirm-sheet'
@@ -194,7 +195,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 18,
   },
-  underText: { fontSize: 14, fontWeight: '800', letterSpacing: 1 },
+  underText: { fontFamily: font.ui, fontSize: 14, fontWeight: '800', letterSpacing: 1 },
   card: { backgroundColor: theme.card, borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 14, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headline: { color: theme.text, fontSize: 15, fontWeight: '700', flex: 1 },

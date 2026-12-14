@@ -9,7 +9,7 @@ Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex
 1. **Connect** a wallet over Mobile Wallet Adapter; the backend scans native SOL, SPL and Token-2022 balances.
 2. **Value** every holding at what it would actually fetch: a CPMM exit estimate from pool depth, replaced by a live Jupiter quote for the 10 largest positions. Dust and dark tokens are bucketed out.
 3. **Measure risk** over 5m / 1h / 24h / 7d / 30d windows from CoinGecko on-chain OHLCV: log-return correlation and covariance, beta to SOL, HHI concentration, liquidity health 0-100, safe max order (≤1% impact, binary-searched with Jupiter), and xStock drift vs. the aggregated price.
-4. **Render** it as a 3D terrain of candlesticks: each asset is one candle for the chosen window (open, high, low from CoinGecko OHLCV, close = live price, polled every 15 s) on one shared % scale. Ground height = volatility, body width = portfolio weight or pool depth, lines between candle tops where |ρ| > 0.5, amber dot = US market closed. The Degen ↔ Defensive arc re-weights on-device from the cached covariance.
+4. **Render** it as a 3D terrain of candlesticks: each asset is one candle for the chosen window (open, high, low from CoinGecko OHLCV, close = live price, polled every 15 s) on one shared % scale. Ground height = volatility, body width = portfolio weight or pool depth, lines between candle tops where |ρ| > 0.5 (> 0.75 on 7d and 30d), a light beam over the window's three biggest movers, amber dot = US market closed. Tapping the US market pill shows only xStocks, each with an amber ring sized by its drift from CoinGecko's aggregated price. The Degen ↔ Defensive arc re-weights on-device from the cached covariance.
    - **Market map** works without a wallet: liquid xStocks and majors, plus up to 10 assets you add through **search** (any CoinGecko-listed Solana token with ≥ $25k of pool depth).
 5. **Copilot** (Cerebras `gpt-oss-120b`, strict JSON schema) proposes up to 3 hedge cards from an anonymised metric summary. The server validates and re-prices every card; the model never builds a transaction.
 6. **Swipe to review**: a confirm sheet shows each leg (amounts, minimum received, impact, slippage, route) with a countdown. Confirming signs exactly that build in one MWA session; an expired quote must be refreshed first. Thin exits become an app-driven TWAP with push reminders.
@@ -79,7 +79,7 @@ CoinGecko endpoints, purposes and TTLs: [`docs/coingecko-endpoints.md`](docs/coi
 
 - Buys are limited to an allowlist (USDC, cbBTC, gold, a few broad xStocks, plus xStocks already held), enforced server-side on every build.
 - Every swap is re-quoted right before it is built. Quotes older than 20 s are refused, and the blockhash expires in about 50 slots (~20 s), so a stale build cannot land.
-- Slippage = clamp(impact_bps × 1.5, 30, 300). Instant legs above 3% impact are refused and routed to TWAP.
+- Slippage = clamp(impact_bps × 1.5, 30, 300). An xStock trading more than 0.5% away from CoinGecko's aggregated price gets that gap added to its cap (still 300 at most), and the confirm sheet says so. Instant legs above 3% impact are refused and routed to TWAP.
 - Every transaction is simulated before it is returned; compute limit = 1.2× the simulated units.
 - The LLM sees symbols, weights and risk scores only: no address, mints, amounts or dollar values.
 

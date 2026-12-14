@@ -1,4 +1,4 @@
-import { Text } from 'react-native'
+import { Text } from '@/components/text'
 import { appStyles } from '@/constants/app-styles'
 import { ellipsify } from '@/utils/ellipsify'
 import { useNetworkGetGenesisHash } from './use-network-get-genesis-hash'
