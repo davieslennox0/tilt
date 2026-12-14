@@ -16,8 +16,11 @@ Risk tools that cover this are built for desktop traders, not for a phone.
 
 ## Solution
 
-- **Candle terrain.** Every asset is a live 3D candlestick on a landscape whose height is volatility. Lines join assets that move together. Five time ranges, from 5 minutes to 30 days.
+- **Candle terrain.** Every asset is a live 3D candlestick on a landscape whose height is volatility. Lines join assets that move together. A beam of light marks the three biggest movers. Five time ranges, from 5 minutes to 30 days.
 - **Focus mode.** Tap any candle and the camera flies in: its recent candles run back across the terrain, linked assets stay lit with their correlation, and a panel shows volatility, exit cost at $100, $1k and $10k, and your profit or loss. Buy it or hedge it from there.
+- **Risk Dial.** In My portfolio, drag from Degen to Defensive and the terrain reshapes live, with the projected volatility. The AI hedge card sits right under it.
+- **xStock drift.** Tap the US market pill to see only tokenized stocks, each ringed by how far it trades from CoinGecko's aggregated price. Past 0.5%, Tilt widens that swap's slippage cap and says so before you sign.
+- **One-handed.** Drag, zoom buttons, or tilt the phone itself to move the map.
 - **Explore without a wallet.** Search Solana tokens and stocks and place any of them on the map.
 - **Honest numbers.** Each holding is valued at what it could be sold for, with the largest order its pool can take at 1% impact or less.
 - **Hedge cards.** An AI copilot suggests up to three trades from anonymised risk metrics. The server checks and re-prices each one, and the model never builds a transaction.
