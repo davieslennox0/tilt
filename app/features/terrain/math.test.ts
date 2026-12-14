@@ -27,6 +27,7 @@ import {
   tethers,
   topMovers,
   driftRing,
+  tiltOffset,
   zoneOf,
 } from './math'
 
@@ -72,6 +73,12 @@ describe('encodings', () => {
   it('picks the biggest movers either way and skips flat or unknown ones', () => {
     expect(topMovers([0.01, -0.2, null, 0.05, 0, 0.1])).toEqual([1, 5, 3])
     expect(topMovers([null, 0, 0.02])).toEqual([2])
+  })
+  it('phone tilt moves the camera both ways, within limits', () => {
+    expect(tiltOffset(0, 0)).toEqual({ theta: 0, phi: 0 })
+    expect(tiltOffset(0.1, -0.1).theta).toBeGreaterThan(0)
+    expect(tiltOffset(0.1, -0.1).phi).toBeLessThan(0)
+    expect(tiltOffset(9, -9)).toEqual({ theta: 1.1, phi: -0.45 })
   })
   it('drift ring grows with the gap, both signs, and stops at 1.5%', () => {
     expect(driftRing(0.01)).toBeGreaterThan(driftRing(0.002))

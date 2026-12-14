@@ -264,6 +264,12 @@ export function fitRadius(
   return Math.min(24, Math.max(theta == null ? 5 : 3, r))
 }
 
+/** Phone tilt (radians away from how it is usually held) to camera movement: boosted, with a limit each way. */
+export function tiltOffset(side: number, fwd: number): { theta: number; phi: number } {
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v))
+  return { theta: clamp(side * 2.2, 1.1), phi: clamp(fwd * 1.2, 0.45) }
+}
+
 // --- labels ------------------------------------------------------------------------
 
 export type Rect = { x0: number; y0: number; x1: number; y1: number }

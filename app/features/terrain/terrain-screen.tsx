@@ -41,6 +41,7 @@ import {
   widthFromWeight,
 } from './math'
 import { Focus, Orbit, Peak, Picker, RowCandle, SceneNode, TerrainScene } from './terrain-scene'
+import { MapControls, MAX_RADIUS, MIN_RADIUS } from './map-controls'
 import { LabelLayer } from './label-layer'
 import { ArcSlider, TimeframeControl } from './controls'
 import { FocusPanel } from './focus-panel'
@@ -101,6 +102,7 @@ export function TerrainScreen({
   const [slider, setSlider] = useState(0.5)
   /** One asset fills the view once it is on the map; until then it is still being added. */
   const [focus, setFocus] = useState<{ mint: string; symbol: string } | null>(null)
+  const [motion, setMotion] = useState(false)
   const [searching, setSearching] = useState(false)
   const [revealAt, setRevealAt] = useState(0)
   const [twapCard, setTwapCard] = useState<Card | null>(null)
@@ -259,7 +261,7 @@ export function TerrainScreen({
     onUpdate: (e) => {
       const o = orbit.current
       o.touchedAt = Date.now()
-      o.radius = Math.min(26, Math.max(2.5, o.radius / (e.scaleChange || 1)))
+      o.radius = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, o.radius / (e.scaleChange || 1)))
     },
   })
   const tap = useTapGesture({
@@ -384,6 +386,7 @@ export function TerrainScreen({
             )}
           </View>
         )}
+        {view && base && nodes.length > 0 && <MapControls orbit={orbit} motion={motion} onMotion={setMotion} />}
         {query.isFetching && !query.isLoading && (
           <ActivityIndicator style={s.spinner} color={theme.muted} size="small" />
         )}

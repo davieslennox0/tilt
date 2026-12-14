@@ -26,7 +26,7 @@ const STEPS: { title: string; body: string; art?: React.ReactNode }[] = [
   },
   {
     title: 'Look around',
-    body: 'Drag to turn the map and pinch to zoom. Tap a candle to focus on it: you see its recent price history, what it moves with, and how much you can sell without moving the price.',
+    body: 'Drag to turn the map. Zoom with + and −, or pinch. Switch on Tilt to move the map by tilting your phone. Tap a candle to focus on it: you see its recent price history, what it moves with, and how much you can sell without moving the price.',
   },
   {
     title: 'Find any asset',

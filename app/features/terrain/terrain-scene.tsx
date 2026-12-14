@@ -46,6 +46,8 @@ export type Orbit = {
   radius: number
   /** ms timestamp of the last touch; auto-rotate waits for IDLE_MS after it */
   touchedAt: number
+  /** extra turn from tilting the phone, on top of the user's own drag */
+  tilt?: { theta: number; phi: number }
 }
 export type Picker = (nx: number, ny: number) => number | null
 
@@ -611,8 +613,16 @@ function CameraRig({
     const o = orbit.current
     const dt = Math.min(delta, 0.05)
     const idle = Date.now() - o.touchedAt
-    if (!still && !tween.current && idle > IDLE_MS) o.theta += SPIN * dt * Math.min(1, (idle - IDLE_MS) / 1500)
-    const to: Cam = { theta: o.theta, phi: o.phi, radius: o.radius, c: centre.current }
+    if (!still && !o.tilt && !tween.current && idle > IDLE_MS)
+      o.theta += SPIN * dt * Math.min(1, (idle - IDLE_MS) / 1500)
+    // only on the open map: focus mode has its own framing
+    const lean = still || !o.tilt ? { theta: 0, phi: 0 } : o.tilt
+    const to: Cam = {
+      theta: o.theta + lean.theta,
+      phi: Math.min(1.35, Math.max(0.25, o.phi + lean.phi)),
+      radius: o.radius,
+      c: centre.current,
+    }
     const was = (cur.current ??= { ...to, theta: o.theta - 0.5, radius: o.radius * 1.5 })
     const aim = focusId ? 1 : 0
     const tw = tween.current
