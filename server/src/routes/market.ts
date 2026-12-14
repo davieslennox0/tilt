@@ -73,11 +73,12 @@ export function rankXstocks(rows: { mint: string; symbol: string; pool: PoolSumm
 }
 
 /** A gated endpoint must surface; anything else only costs us that one token. */
-async function optional<T>(p: Promise<T>, fallback: T, onMiss?: () => void): Promise<T> {
+export async function optional<T>(p: Promise<T>, fallback: T, onMiss?: () => void): Promise<T> {
   try {
     return await p
   } catch (e) {
     if (e instanceof CoinGeckoError && e.gated) throw e
+    onMiss?.()
     return fallback
   }
 }

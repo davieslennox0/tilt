@@ -8,6 +8,7 @@ import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
 import { rateLimit } from '../src/lib/rate-limit.js'
 import { TokenBucket } from '../src/lib/token-bucket.js'
+import { optional } from '../src/routes/market.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
 import { mergeHoldings, spendable, WSOL_MINT } from '../src/solana/rpc.js'
@@ -122,4 +123,11 @@ it('swaps go ahead of background quotes and have tokens kept for them', async ()
   t = 10_000
   await Promise.all([slow, fast])
   expect(order).toEqual(['swap', 'background'])
+})
+
+it('counts failed lookups, so a half-empty map is never served as fresh', async () => {
+  let missed = 0
+  expect(await optional(Promise.reject(new Error('down')), null, () => missed++)).toBeNull()
+  expect(await optional(Promise.resolve(1), null, () => missed++)).toBe(1)
+  expect(missed).toBe(1)
 })
