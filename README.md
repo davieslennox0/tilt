@@ -23,6 +23,17 @@ Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex
 6. **Swipe to review**: a confirm sheet shows each leg (amounts, minimum received, impact, slippage, route) with a countdown. Confirming signs exactly that build in one MWA session; an expired quote must be refreshed first. Thin exits become an app-driven TWAP, tracked in Activity.
 7. **Alerts**: every 60 s, watched wallets are checked for >30% pool-liquidity drops in 1h and xStock drift > 0.5%.
 
+8. **View any wallet**: paste an address, or tap **Try a demo wallet**, to see its terrain, risk and hedge cards without connecting. It's read-only, and the last address is remembered.
+9. **Simulate any hedge card**: Tilt builds the exact transaction and runs it against mainnet's current state, then shows the expected amounts, price impact, slippage cap, compute units and transaction size. For a TWAP it runs the first slice and shows the schedule. Nothing is signed or sent.
+
+### Try it without funds
+
+1. Install the APK and tap **Try a demo wallet**.
+2. Move the Risk Dial, then tap **Simulate** on a hedge card.
+3. Tap **Market** and open any asset.
+
+To trade, connect your own wallet. Every swap is yours to approve.
+
 ## Architecture
 
 ```mermaid
@@ -74,6 +85,7 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | POST | `/execute/buy` | Re-quote and build a USDC → asset swap for the wallet to sign |
 | GET | `/wallet/:pubkey/cards?tf=` | Up to 3 hedge cards (cached 120 s) |
 | POST | `/execute/build` | Re-quote and build an instant batch (unsigned v0 txs) |
+| POST | `/execute/simulate` | Build a card's exact transactions for any address and test-run them; returns results, never a transaction |
 | POST | `/execute/report` | Record signatures, check on-chain status |
 | POST | `/twap/create` | Freeze a TWAP plan (slices from full-size impact) |
 | GET | `/wallet/:pubkey/twaps` | Plans and progress |
@@ -108,12 +120,14 @@ Cache times: [`docs/coingecko-endpoints.md`](docs/coingecko-endpoints.md).
 - Slippage = clamp(impact_bps × 1.5, 30, 300). An xStock trading more than 0.5% away from CoinGecko's aggregated price gets that gap added to its cap (still 300 at most), and the confirm sheet says so. Instant legs above 3% impact are refused and routed to TWAP.
 - Legs are built side by side, at most 2 sells × 2 buys per card, so the whole batch is signed in one wallet session while its prices hold.
 - Every transaction is simulated before it is returned; compute limit = 1.2× the simulated units.
+- **Verification.** Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation passed.
 - The LLM sees symbols, weights and risk scores only: no address, mints, amounts or dollar values.
 
 ## Security
 
 - **Keys:** CoinGecko, RPC and LLM keys live only in `server/.env`, which is gitignored. The APK contains none, and every release is scanned for them. The app's only API host is `api.pitchook.xyz`.
 - **Non-custodial:** the server returns unsigned transactions whose only signer is the wallet named in the request. The model can suggest a card but can't build, price or size a transaction.
+- **Viewing is read-only:** simulating for an address returns amounts and costs, never a transaction. Signing needs a connected wallet.
 - **Limits:** 300 requests a minute per address, 30 for swap and TWAP routes, no cross-origin access, 32 KB crash reports.
 - **Private by device:** wallet addresses are public, so TWAP plans and activity are tied to a random ID made by the app. A stranger who knows your address can't list, add or cancel them. Only a hash of the ID is stored.
 - **Outages:** if CoinGecko is down or slow, the API returns the last good answer marked `stale`, and the app shows its time.

@@ -25,6 +25,8 @@ Risk tools that cover this are built for desktop traders, not for a phone.
 - **Honest numbers.** Each holding is valued at what it could be sold for, with the largest order its pool can take at 1% impact or less.
 - **Hedge cards.** An AI copilot suggests up to three trades from anonymised risk metrics. The server checks and re-prices each one, and the model never builds a transaction.
 - **Review, then sign.** Swipe right to see amounts, minimum received, impact, slippage and route. The user approves in their own wallet; Tilt never holds keys or funds.
+- **Simulate before you sign.** Any hedge card can be run against mainnet first: expected amounts, price impact, slippage cap, compute units and transaction size, with nothing signed or sent.
+- **View any wallet.** Paste an address, or try the demo wallet, for the full terrain, risk metrics and hedge cards, read-only. Judges can try the whole flow without funds.
 - **Large exits in slices.** Orders too big for the pool become a TWAP whose slices are each re-quoted and signed.
 
 ## How CoinGecko data drives decisions
@@ -60,6 +62,12 @@ All calls go through our backend, which rate-limits and caches them. Purposes an
 ## Safety
 
 Every swap is re-quoted within 20 seconds of signing, capped on impact (3%) and slippage (3%), simulated, and returned unsigned. No keys ship in the app, and plans and activity are private to the phone that made them. Details are in the README.
+
+## Verification
+
+Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation passed.
+
+Anyone can repeat this in the app: tap **Try a demo wallet**, then **Simulate** on a hedge card.
 
 ## Tech stack
 

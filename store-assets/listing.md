@@ -25,6 +25,8 @@ Tilt turns your Solana tokens and tokenized stocks into a live 3D landscape of r
 
 Each asset is a candlestick. The ground rises under the ones whose price swings the most, and lines join assets that move together. Pick a range from 5 minutes to 30 days.
 
+- **View any wallet** by its address, or try the demo wallet, without connecting your own.
+- **Simulate a hedge** against live Solana mainnet before you sign anything.
 - **Explore the market** without a wallet, and search for any listed Solana token or stock.
 - **Focus on one asset** to see its recent candles, volatility, pool depth, and what selling $100, $1K or $10K would cost.
 - **Turn the Risk Dial** from Degen to Defensive and watch your portfolio's terrain and projected volatility change.
@@ -38,6 +40,7 @@ Suggestions are generated from market data and aren't financial advice. Tokens c
 
 ## What's new in 1.0.4
 
+- New: view any wallet read-only, and simulate any hedge card.
 - Hedge cards sit right under the Risk Dial.
 - Tap "US market" for stock drift rings.
 - Move the map with one hand: drag, zoom buttons, or tilt the phone.
