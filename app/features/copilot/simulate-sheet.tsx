@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/text'
@@ -10,7 +10,8 @@ import { useSimulation } from './use-copilot'
 
 /** Runs the card's real transactions against mainnet without signing or sending them, and shows what came back. */
 export function SimulateSheet({ owner, card, onClose }: { owner: string; card: Card; onClose: () => void }) {
-  const sim = useSimulation(owner, card)
+  const [mode, setMode] = useState(card.mode)
+  const sim = useSimulation(owner, card, mode)
   const r = sim.isFetching ? undefined : sim.data
   const symbols = new Map([...card.legs.sells, ...card.legs.buys].map((l) => [l.mint, l.symbol]))
   const sym = (mint: string) => symbols.get(mint) ?? `${mint.slice(0, 4)}…`
@@ -108,6 +109,17 @@ export function SimulateSheet({ owner, card, onClose }: { owner: string; card: C
             <Text style={s.primaryText}>Run again</Text>
           </Pressable>
         </View>
+        {!card.buy && !sim.isFetching && (
+          <Pressable
+            style={{ alignItems: 'center', paddingVertical: 4 }}
+            accessibilityRole="button"
+            onPress={() => setMode(mode === 'twap' ? 'instant' : 'twap')}
+          >
+            <Text style={s.link}>
+              {mode === 'twap' ? 'Simulate it as one swap' : 'Simulate it in slices over time (TWAP)'}
+            </Text>
+          </Pressable>
+        )}
       </SafeAreaView>
     </Modal>
   )
@@ -159,4 +171,5 @@ const s = StyleSheet.create({
   primaryText: { color: theme.bg, fontSize: 15, fontWeight: '800' },
   ghost: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 14 },
   ghostText: { color: theme.text, fontSize: 15 },
+  link: { color: theme.accent, fontSize: 13, fontWeight: '600' },
 })

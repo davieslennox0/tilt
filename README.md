@@ -81,7 +81,7 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | GET | `/prices?mints=` | Live prices for the candles on screen (15 s cache) |
 | GET | `/asset/:mint/history?tf=` | Focus mode: the timeframe's candles (30×1m, 60×1m, 96×15m, 168×1h, 180×4h) |
 | GET | `/asset/:mint/impact` | Focus mode: Jupiter price impact of selling $100, $1k and $10k (60 s cache) |
-| GET | `/wallet/:pubkey/pnl/:mint` | Focus mode: average buy price and unrealized PnL from CoinGecko |
+| GET | `/wallet/:pubkey/pnl/:mint` | Focus mode: average buy price from CoinGecko, the basis for unrealized PnL |
 | POST | `/execute/buy` | Re-quote and build a USDC → asset swap for the wallet to sign |
 | GET | `/wallet/:pubkey/cards?tf=` | Up to 3 hedge cards (cached 120 s) |
 | POST | `/execute/build` | Re-quote and build an instant batch (unsigned v0 txs) |
@@ -107,7 +107,7 @@ The app never talks to CoinGecko, Jupiter or the LLM directly; every key lives i
 | `/simple/price` | Aggregated xStock price, compared with the DEX price to detect drift |
 | `/coins/list` | Maps Solana mints to listed coins: search index and xStock registry |
 | `/coins/markets` | Orders the browse list by market cap |
-| `/onchain/wallets/{address}/pnl` | Average buy price and unrealized PnL of the asset in focus |
+| `/onchain/wallets/{address}/pnl` | Average buy price of the asset in focus, from which Tilt works out unrealized PnL |
 
 Cache times: [`docs/coingecko-endpoints.md`](docs/coingecko-endpoints.md).
 

@@ -462,5 +462,22 @@ export function ruleProposals(r: RiskResult, allow: Allowlist): Proposal[] {
       })
     }
   }
-  return out.slice(0, 3)
+
+  // a small but wild holding can carry most of the risk
+  const risk = (x: (typeof risky)[number]) => x.w * (x.a.volAnn ?? 0)
+  const total = risky.reduce((s, x) => s + risk(x), 0)
+  const wild = [...risky].sort((x, y) => risk(y) - risk(x))[0]
+  if (wild && wild.i !== top?.i && wild.i !== thin?.i && risk(wild) > 0.25 * total) {
+    out.push({
+      headline: `Trim ${wild.a.symbol} by 50% into USDC`,
+      why: `${wild.a.symbol} is only ${Math.round(wild.w * 100)}% of the portfolio, but at ${Math.round((wild.a.volAnn ?? 0) * 100)}% volatility it drives much of the risk.`,
+      sells: [{ asset: id(wild.i), pct: 50 }],
+      buys: [{ asset: 'USDC', weight: 1 }],
+      mode: 'instant',
+    })
+  }
+  return out.slice(0, 4)
 }
+
+/** A hedge has to lower the portfolio's volatility. Selling the calm part of a wild wallet does the opposite. */
+export const lowersRisk = (c: Pick<Card, 'est_vol_reduction_pct'>) => c.est_vol_reduction_pct > 0

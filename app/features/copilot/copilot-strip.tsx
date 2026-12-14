@@ -169,7 +169,7 @@ export function CopilotStrip({
               </Pressable>
             </View>
             <View style={s.row}>
-              <Text style={[s.stat, { color: theme.accent }]}>
+              <Text style={[s.stat, { color: card.est_vol_reduction_pct >= 0 ? theme.accent : theme.warn }]}>
                 Vol {card.est_vol_reduction_pct >= 0 ? '−' : '+'}
                 {Math.abs(card.est_vol_reduction_pct)}%
               </Text>

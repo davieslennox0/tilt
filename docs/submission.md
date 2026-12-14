@@ -57,7 +57,7 @@ All calls go through our backend, which rate-limits and caches them. Purposes an
 | `/simple/price` | Aggregated xStock price, compared with the DEX price to detect drift |
 | `/coins/list` | Maps Solana mints to listed coins: search index and xStock registry |
 | `/coins/markets` | Orders the browse list by market cap |
-| `/onchain/wallets/{address}/pnl` | Average buy price and unrealized PnL of the asset in focus |
+| `/onchain/wallets/{address}/pnl` | Average buy price of the asset in focus, from which Tilt works out unrealized PnL |
 
 ## Safety
 

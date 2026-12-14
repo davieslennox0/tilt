@@ -17,7 +17,10 @@ import { useImpact, usePnl } from './use-focus'
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const SIZES = [5, 25, 100]
 const MAX_BUY = 10_000
-const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 })}`
+const usd = (n: number) => {
+  const cents = Math.abs(n) >= 1000 || Number.isInteger(n) ? 0 : 2
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: cents, maximumFractionDigits: cents })}`
+}
 const pct = (x: number | null | undefined, d = 2) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`)
 const short = (n: number) => (n >= 1000 ? `$${n / 1000}K` : `$${n}`)
 
@@ -54,10 +57,9 @@ export function FocusPanel({
   const L = asset.liquidity
   const c = asset.candle
   const change = candleChange(c)
-  // CoinGecko sometimes knows the average buy but not the PnL; then work it out from what the position is worth now
+  // CoinGecko's own PnL covers everything the wallet ever traded, so work out this position's from the average buy
   const avgBuy = pnl.data?.avgBuyUsd
-  const unrealized =
-    pnl.data?.unrealizedUsd ?? (held && avgBuy != null && c && c.c > 0 ? held.exitUsd * (1 - avgBuy / c.c) : null)
+  const unrealized = held && avgBuy != null && c && c.c > 0 ? held.exitUsd * (1 - avgBuy / c.c) : null
 
   return (
     <View style={s.panel}>

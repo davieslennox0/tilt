@@ -9,7 +9,7 @@ import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
 import { rateLimit } from '../src/lib/rate-limit.js'
 import { TokenBucket } from '../src/lib/token-bucket.js'
-import { plain, sanitize } from '../src/copilot/cards.js'
+import { lowersRisk, plain, ruleProposals, sanitize } from '../src/copilot/cards.js'
 import { optional } from '../src/routes/market.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
@@ -179,4 +179,16 @@ it('a card title only names trades the card makes', () => {
   expect(card('paxg')?.buys.map((b) => b.key)).toEqual(['USDC', 'GOLD'])
   expect(card('paxg')?.headline).toBe('Trim SPYx by 30% into USDC & PAXG')
   expect(card('DOGE')?.headline).toBe('Trim SPYx by 30% into USDC')
+})
+
+it('rules also point at a small holding that carries most of the risk', () => {
+  const asset = (mint: string, symbol: string, weight: number, volAnn: number) => ({ mint, symbol, weight, volAnn, liquidity: { score: 90, impact: 0 } })
+  const r = {
+    assets: [asset('a', 'SOL', 0.7, 0.4), asset('b', 'WILD', 0.15, 8), asset('c', 'CALM', 0.15, 0.3)],
+    matrix: { ids: ['a', 'b', 'c'], rho: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] },
+  }
+  const titles = ruleProposals(r as never, new Map() as never).map((p) => p.headline)
+  expect(titles).toContain('Trim WILD by 50% into USDC')
+  expect(lowersRisk({ est_vol_reduction_pct: -0.4 })).toBe(false)
+  expect(lowersRisk({ est_vol_reduction_pct: 5 })).toBe(true)
 })
