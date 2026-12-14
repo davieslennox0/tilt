@@ -120,7 +120,7 @@ Cache times: [`docs/coingecko-endpoints.md`](docs/coingecko-endpoints.md).
 - Slippage = clamp(impact_bps × 1.5, 30, 300). An xStock trading more than 0.5% away from CoinGecko's aggregated price gets that gap added to its cap (still 300 at most), and the confirm sheet says so. Instant legs above 3% impact are refused and routed to TWAP.
 - Legs are built side by side, at most 2 sells × 2 buys per card, so the whole batch is signed in one wallet session while its prices hold.
 - Every transaction is simulated before it is returned; compute limit = 1.2× the simulated units.
-- **Verification.** Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation passed.
+- **Verification.** Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation in the final run passed.
 - The LLM sees symbols, weights and risk scores only: no address, mints, amounts or dollar values.
 
 ## Security

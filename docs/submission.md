@@ -65,7 +65,7 @@ Every swap is re-quoted within 20 seconds of signing, capped on impact (3%) and 
 
 ## Verification
 
-Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation passed.
+Swaps and TWAP slices were verified by mainnet transaction simulation: the exact transactions, built from real Jupiter routes, were run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). Every simulation in the final run passed.
 
 Anyone can repeat this in the app: tap **Try a demo wallet**, then **Simulate** on a hedge card.
 
