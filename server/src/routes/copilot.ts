@@ -93,7 +93,8 @@ export function copilotRoutes(
         if (focus == null && !lowersRisk(c)) continue
         if (!cards.some((x) => x.id === c.id)) cards.push(c)
       }
-      return cards.slice(0, 3)
+      // the most useful hedge first
+      return cards.sort((a, b) => b.est_vol_reduction_pct - a.est_vol_reduction_pct).slice(0, 3)
     }
     let cards = await build(proposals, source)
     // the model sometimes sees nothing to do in a wallet that is nearly all one token; the rules decide that
