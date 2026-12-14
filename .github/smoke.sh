@@ -60,7 +60,7 @@ calm() { for k in 1 2 3; do adb shell dumpsys window | grep -q "Application Not 
 press() { calm; echo "press $1 $2"; adb shell input tap $1 $2; sleep $3; calm; }
 wallet $H; sleep 50
 case $MODE in p*)
-press 785 416 45; shot s2-portfolio; calm; adb shell input swipe 540 1638 900 1690 1200; sleep 20; shot s2-dial
+press 785 416 75; shot s2-portfolio; calm; adb shell input swipe 540 1638 900 1690 1200; sleep 20; shot s2-dial
 press 899 2080 30; shot s3-sim; press 540 2175 30; shot s6-twap; press 540 2175 30; shot s6-other;;
 d*)
 press 830 317 50; shot s5-drift; sleep 15; shot s5-drift2;;
