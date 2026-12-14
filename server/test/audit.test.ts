@@ -2,11 +2,12 @@ import Database from 'better-sqlite3'
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { CoinGeckoError } from '../src/coingecko/client.js'
-import { breaksCap, simFailure } from '../src/execute/build.js'
+import { breaksCap, cuPrice, simFailure } from '../src/execute/build.js'
 import { impactOf } from '../src/jupiter/client.js'
 import { TieredCache } from '../src/lib/cache.js'
 import { lastGood } from '../src/lib/last-good.js'
 import { rateLimit } from '../src/lib/rate-limit.js'
+import { TokenBucket } from '../src/lib/token-bucket.js'
 import { align, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
 import { mergeHoldings, spendable, WSOL_MINT } from '../src/solana/rpc.js'
@@ -102,4 +103,23 @@ it('keeps the US market closed on NYSE holidays', () => {
   expect(usMarketOpen(new Date('2026-12-25T16:00:00Z'))).toBe(false)
   expect(usMarketOpen(new Date('2026-12-14T09:45:00Z'))).toBe(false)
   expect(usMarketOpen(new Date('2026-12-14T14:31:00Z'))).toBe(true)
+})
+
+it('pays a real but bounded priority fee', () => {
+  expect(cuPrice(1_000n, 400_000)).toBe(100_000n)
+  expect(cuPrice(500_000n, 400_000)).toBe(500_000n)
+  expect((cuPrice(10n ** 12n, 400_000) * 400_000n) / 1_000_000n).toBeLessThanOrEqual(2_000_000n)
+})
+
+it('swaps go ahead of background quotes and have tokens kept for them', async () => {
+  let t = 0
+  const b = new TokenBucket(60, 4, () => t, 2)
+  expect([b.tryTake(), b.tryTake(), b.tryTake()]).toEqual([true, true, false])
+  expect([b.tryTake(true), b.tryTake(true), b.tryTake(true)]).toEqual([true, true, false])
+  const order: string[] = []
+  const slow = b.take().then(() => order.push('background'))
+  const fast = b.take(true).then(() => order.push('swap'))
+  t = 10_000
+  await Promise.all([slow, fast])
+  expect(order).toEqual(['swap', 'background'])
 })

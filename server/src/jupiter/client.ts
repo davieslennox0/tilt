@@ -65,6 +65,8 @@ export type BuildResponse = {
   otherInstructions: ApiInstruction[]
   addressesByLookupTableAddress: Record<string, string[]> | null
   blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number }
+  /** when we sent the request: the price is no older than this */
+  askedAt: number
 }
 
 /**
@@ -78,7 +80,9 @@ export class Jupiter {
   constructor(
     private readonly o: { base: string; apiKey?: string; rpm: number; cache: TieredCache; fetchImpl?: typeof fetch },
   ) {
-    this.bucket = new TokenBucket(o.rpm, Math.max(1, Math.min(10, Math.floor(o.rpm / 3))))
+    const burst = Math.max(1, Math.min(10, Math.floor(o.rpm / 3)))
+    // half the burst is kept for swaps someone is waiting to sign; portfolio quotes use the rest
+    this.bucket = new TokenBucket(o.rpm, burst, Date.now, Math.floor(burst / 2))
   }
 
   /** Quote selling `amount` raw units of `inputMint` for `outputMint` (default USDC). null = no route. */
@@ -90,7 +94,7 @@ export class Jupiter {
 
   /** Uncached quote: execution always re-quotes right before building. */
   freshQuote(inputMint: string, amount: bigint, outputMint = USDC_MINT): Promise<Quote | null> {
-    return this.fetchQuote(inputMint, outputMint, amount)
+    return this.fetchQuote(inputMint, outputMint, amount, true)
   }
 
   /** Build swap instructions for `taker`. Throws with Jupiter's message on failure. */
@@ -111,7 +115,8 @@ export class Jupiter {
       blockhashSlotsToExpiry: '50', // ≈20 s: a stale quote cannot land on-chain
     })
     for (let attempt = 0; ; attempt++) {
-      await this.bucket.take()
+      await this.bucket.take(true)
+      const askedAt = Date.now()
       const headers: Record<string, string> = { accept: 'application/json' }
       if (this.o.apiKey) headers['x-api-key'] = this.o.apiKey
       const base = this.o.base.replace(/\/order$/, '')
@@ -131,12 +136,12 @@ export class Jupiter {
         throw new Error(`jupiter_build_failed: ${body?.error ?? body?.errorMessage ?? res.status}`)
       }
       this.stats.ok++
-      return body
+      return { ...body, askedAt }
     }
   }
 
-  private async fetchQuote(inputMint: string, outputMint: string, amount: bigint, attempt = 0): Promise<Quote | null> {
-    await this.bucket.take()
+  private async fetchQuote(inputMint: string, outputMint: string, amount: bigint, urgent = false, attempt = 0): Promise<Quote | null> {
+    await this.bucket.take(urgent)
     const url = `${this.o.base}/order?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}`
     const headers: Record<string, string> = { accept: 'application/json' }
     if (this.o.apiKey) headers['x-api-key'] = this.o.apiKey
@@ -146,7 +151,7 @@ export class Jupiter {
     } catch (e) {
       if (attempt < 2) {
         await sleep(500 * 2 ** attempt)
-        return this.fetchQuote(inputMint, outputMint, amount, attempt + 1)
+        return this.fetchQuote(inputMint, outputMint, amount, urgent, attempt + 1)
       }
       this.stats.fail++
       throw e
@@ -157,7 +162,7 @@ export class Jupiter {
         const reset = Number(res.headers.get('x-ratelimit-reset'))
         const wait = reset ? Math.max(1000, reset * 1000 - Date.now()) : 2000 * 2 ** attempt
         await sleep(Math.min(wait, 15_000))
-        return this.fetchQuote(inputMint, outputMint, amount, attempt + 1)
+        return this.fetchQuote(inputMint, outputMint, amount, urgent, attempt + 1)
       }
     }
     const body = (await res.json().catch(() => null)) as (JupQuote & { error?: string; errorCode?: string }) | null

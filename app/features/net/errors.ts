@@ -20,6 +20,7 @@ const CODES: Record<string, string> = {
   slippage_cap: "The swap came back with more slippage than Tilt allows, so it wasn't offered.",
   slippage_exceeded: 'The price moved past the slippage limit. Refresh the quote to try again.',
   simulation_failed: 'A test run of the swap failed, so it was left out.',
+  too_many_legs: 'Left out to keep the batch small enough to sign in time.',
   not_due: "This slice isn't due yet.",
   not_found: 'This plan is no longer available on this phone.',
   twap_cancelled: 'This plan was cancelled.',

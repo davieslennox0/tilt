@@ -218,7 +218,7 @@ describe('execute', () => {
     const tx = assemble(b, payer.toBase58(), 200_000)
     const back = VersionedTransaction.deserialize(Buffer.from(toBase64(tx), 'base64'))
     expect(back.message.staticAccountKeys[0].toBase58()).toBe(payer.toBase58())
-    expect(back.message.compiledInstructions.length).toBe(2) // CU limit + transfer
+    expect(back.message.compiledInstructions.length).toBe(3) // CU limit + CU price + transfer
   })
 })
 

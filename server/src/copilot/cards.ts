@@ -168,8 +168,8 @@ export type Proposal = LlmCards['cards'][number]
 export const SYSTEM_PROMPT = `You are Tilt's risk copilot for a Solana portfolio. You receive anonymised risk metrics and propose up to 3 hedge cards that reduce risk without gutting the portfolio.
 
 Each card is one concrete rebalance:
-- sells: assets from the "assets" list, by id (A1, A2, ...), with pct = percent of that position to sell (1-100).
-- buys: only from the allowed buy list, by its id, with weight = share of the proceeds (weights sum to 1).
+- sells: one or two assets from the "assets" list, by id (A1, A2, ...), with pct = percent of that position to sell (1-100).
+- buys: one or two, only from the allowed buy list, by its id, with weight = share of the proceeds (weights sum to 1).
 - mode: "twap" when a sell is larger than safe_sell_pct_of_position or liquidity_health is below 40; otherwise "instant".
 
 - numbers: every figure in headline and why must be copied from the data or be a pct you chose. Never calculate new ones, such as a weight after the trade.
@@ -194,6 +194,9 @@ export function userPrompt(summary: ReturnType<typeof summarize>, allow: Allowli
 // ---------------------------------------------------------------------------------
 
 export type QuoteFn = (mint: string, raw: bigint) => Promise<{ impact: number; outUsd: number } | null>
+
+/** Tokens on each side of a card; every sell is paired with every buy. */
+export const MAX_SIDE = 2
 
 /** Turn model output (ids) into a validated action (mints). Returns null if nothing executable is left. */
 export function sanitize(
@@ -227,6 +230,9 @@ export function sanitize(
     if (STABLE_MINTS.has(r.assets[i].mint) && buys.size === 1 && buys.has('USDC')) sells.delete(i)
   }
   if (sells.size === 0) return null
+  // more pairs than this can't be quoted, built and signed while the prices still hold
+  for (const k of [...sells.keys()].slice(MAX_SIDE)) sells.delete(k)
+  for (const k of [...buys.keys()].slice(MAX_SIDE)) buys.delete(k)
   const tw = [...buys.values()].reduce((a, b) => a + b, 0)
   return {
     headline: p.headline.trim().slice(0, 80),
