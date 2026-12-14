@@ -90,7 +90,7 @@ const catalog = new Catalog(cg, cache)
 marketRoutes(app, { cg, cache, catalog, reserves })
 assetRoutes(app, { cg, cache, jup })
 copilotRoutes(app, { cache, cg, jup, llm, computeRisk })
-executeRoutes(app, { rpc, jup, cg, cache, activity, catalog })
+executeRoutes(app, { rpc, jup, cg, cache, activity, catalog, twapIntervalMs: env.TWAP_INTERVAL_MIN * 60_000 })
 twapRoutes(app, {
   rpc,
   jup,

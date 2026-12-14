@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { CoinGeckoError } from '../src/coingecko/client.js'
+import { executeRoutes } from '../src/routes/execute.js'
 import { breaksCap, cuPrice, simFailure } from '../src/execute/build.js'
 import { impactOf } from '../src/jupiter/client.js'
 import { TieredCache } from '../src/lib/cache.js'
@@ -139,4 +140,17 @@ it('shows model text without field names or asset ids', () => {
   expect(plain('A1 drives hhi 0.73; safe_sell_pct_of_position is 100, liquidity_health low', r)).toBe(
     'SOL drives concentration 0.73; safe sell size (%) is 100, liquidity health low',
   )
+})
+
+it('a simulation needs an address and exactly one of a card or a purchase', async () => {
+  const app = Fastify()
+  executeRoutes(app, {} as never)
+  const owner = '8hEfZqTvub16bkKbYEqkVtav5V9k26qptBNNVFAJGWue'
+  const mint = 'So11111111111111111111111111111111111111112'
+  const action = { sells: [{ mint, pct: 10 }], buys: [{ mint, weight: 1 }] }
+  const buy = { mint, usd: 5 }
+  for (const body of [{ owner }, { owner, action, buy }, { owner: 'nope', action }, { owner, buy: { mint, usd: 1e9 } }]) {
+    const r = await app.inject({ method: 'POST', url: '/execute/simulate', payload: body })
+    expect(r.statusCode).toBe(400)
+  }
 })

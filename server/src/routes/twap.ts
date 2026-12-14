@@ -1,16 +1,13 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { loadRegistry } from '../risk/xstock.js'
 import { isPubkey, spendable } from '../solana/rpc.js'
 import { deviceOf } from '../lib/device.js'
-import { buildAllowlist } from '../copilot/cards.js'
-import { planLegs, SOL_FEE_RESERVE_LAMPORTS } from '../execute/build.js'
-import { WSOL_MINT } from '../solana/rpc.js'
+import { planLegs } from '../execute/build.js'
 import { sendPush, isExpoToken } from '../push/expo.js'
 import { TwapStore, Twap } from '../store/twap.js'
 import { ActivityLog } from '../store/activity.js'
-import { sliceCount, sliceRaw, TWAP_MAX_SLICE_IMPACT } from '../twap/plan.js'
-import { buildAction, BuildDeps } from './execute.js'
+import { sliceRaw, TWAP_MAX_SLICE_IMPACT } from '../twap/plan.js'
+import { buildAction, BuildDeps, planTwap } from './execute.js'
 
 const Pubkey = z.string().refine(isPubkey, 'invalid pubkey')
 const Create = z.object({
@@ -42,30 +39,10 @@ export function twapRoutes(
     const p = Create.safeParse(req.body)
     if (!p.success) return reply.code(400).send({ error: 'invalid_body', issues: p.error.issues.slice(0, 5) })
     const { owner, action } = p.data
-    if (!deps.jup) return reply.code(503).send({ error: 'jupiter_unavailable' })
-    const registry = await loadRegistry(deps.cg, deps.cache)
-    const raw = await deps.rpc.holdings(owner)
-    const allowed = new Set([...buildAllowlist(registry, raw).values()].map((a) => a.mint))
-    if (action.buys.some((b) => !allowed.has(b.mint))) return reply.code(400).send({ error: 'buy_not_allowlisted' })
-
-    // freeze the total to sell per mint from today's balance
-    const balances = spendable(raw)
-    const sells = action.sells
-      .map((s) => {
-        let bal = balances.get(s.mint) ?? 0n
-        if (s.mint === WSOL_MINT) bal = bal > SOL_FEE_RESERVE_LAMPORTS ? bal - SOL_FEE_RESERVE_LAMPORTS : 0n
-        return { mint: s.mint, totalRaw: ((bal * BigInt(Math.round(s.pct * 100))) / 10_000n).toString(), soldRaw: '0' }
-      })
-      .filter((s) => BigInt(s.totalRaw) > 0n)
-    if (!sells.length) return reply.code(400).send({ error: 'nothing_to_sell' })
-
-    // slice count from the worst full-size impact across sells (cached quotes are fine for planning)
-    let worst = 0
-    for (const s of sells) {
-      const q = await deps.jup.quote(s.mint, BigInt(s.totalRaw)).catch(() => null)
-      worst = Math.max(worst, q?.impact ?? 0.05)
-    }
-    const slices = p.data.slices ?? sliceCount(worst)
+    const plan = await planTwap(deps, owner, action)
+    if (!plan.ok) return reply.code(plan.status).send(plan.body)
+    const { sells, worst } = plan
+    const slices = p.data.slices ?? plan.slices
     const pushToken = p.data.pushToken && isExpoToken(p.data.pushToken) ? p.data.pushToken : null
     const t = deps.twaps.create({
       owner,
