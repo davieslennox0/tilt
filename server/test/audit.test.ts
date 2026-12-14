@@ -11,7 +11,7 @@ import { rateLimit } from '../src/lib/rate-limit.js'
 import { TokenBucket } from '../src/lib/token-bucket.js'
 import { lowersRisk, plain, ruleProposals, sanitize } from '../src/copilot/cards.js'
 import { optional } from '../src/routes/market.js'
-import { align, makeGrid } from '../src/risk/stats.js'
+import { align, correlationMatrix, makeGrid } from '../src/risk/stats.js'
 import { usMarketOpen } from '../src/risk/xstock.js'
 import { mergeHoldings, spendable, TOKEN_2022_PROGRAM, WSOL_MINT } from '../src/solana/rpc.js'
 import { ActivityLog } from '../src/store/activity.js'
@@ -211,4 +211,22 @@ it('rules also point at a small holding that carries most of the risk', () => {
   expect(titles).toContain('Trim WILD by 50% into USDC')
   expect(lowersRisk({ est_vol_reduction_pct: -0.4 })).toBe(false)
   expect(lowersRisk({ est_vol_reduction_pct: 5 })).toBe(true)
+})
+
+describe('portfolio vol with a barely traded asset', () => {
+  it('ignores covariance measured on too few shared bars', () => {
+    const r = (f: (i: number) => number | null) => Array.from({ length: 60 }, (_, i) => f(i))
+    const a = r((i) => Math.sin(i) / 100)
+    const thin = r((i) => (i < 50 ? null : -Math.sin(i)))
+    const series = new Map([
+      ['A', { returns: a }],
+      ['B', { returns: r((i) => Math.sin(i) / 50) }],
+      ['THIN', { returns: thin }],
+    ]) as unknown as Parameters<typeof correlationMatrix>[1]
+    const m = correlationMatrix(['A', 'B', 'THIN'], series)
+    expect(m.cov[0][2]).toBe(0)
+    expect(m.rho[0][2]).toBeCloseTo(-1)
+    expect(m.cov[2][2]).toBeGreaterThan(0)
+    expect(m.cov[0][1]).toBeGreaterThan(0)
+  })
 })

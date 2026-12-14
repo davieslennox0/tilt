@@ -146,7 +146,7 @@ export type Matrix = {
   ids: string[]
   /** Pearson ρ of log returns; null when undefined */
   rho: (number | null)[][]
-  /** per-bar covariance of log returns (for client-side re-weighting) */
+  /** per-bar covariance of log returns (for client-side re-weighting); 0 between assets that share too few bars */
   cov: (number | null)[][]
   /** aligned return pairs behind each cell */
   n: number[][]
@@ -161,7 +161,9 @@ export function correlationMatrix(ids: string[], series: Map<string, Aligned>): 
     for (let j = i; j < k; j++) {
       const [x, y] = pairs(series.get(ids[i])!.returns, series.get(ids[j])!.returns)
       n[i][j] = n[j][i] = x.length
-      cov[i][j] = cov[j][i] = covariance(x, y)
+      // A handful of shared bars gives covariances that contradict each other, and portfolio vol could then fall to
+      // zero after a small trim. Such a pair counts as unrelated; ρ is still reported, with its n.
+      cov[i][j] = cov[j][i] = i !== j && x.length < MIN_CONFIDENT_SAMPLES ? 0 : covariance(x, y)
       rho[i][j] = rho[j][i] = i === j ? (stdev(x) ? 1 : null) : pearson(x, y)
     }
   }
