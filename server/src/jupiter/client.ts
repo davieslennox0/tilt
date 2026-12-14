@@ -20,12 +20,22 @@ export type JupQuote = {
 export type Quote = {
   /** raw input amount (string: the quote is cached as JSON) */
   inAmount: string
+  /** raw output amount */
+  outAmount: string
   /** USD out when selling into USDC (outAmount / 1e6) */
   outUsd: number
   /** |price impact| as a fraction */
   impact: number
   route: string[]
   quotedAt: number
+}
+
+/** |price impact|. When Jupiter doesn't state it, the USD values give it; failing that, treat it as total. */
+export function impactOf(q: { priceImpactPct?: string | null; inUsdValue?: number; outUsdValue?: number }): number {
+  const stated = q.priceImpactPct == null || q.priceImpactPct === '' ? NaN : Number(q.priceImpactPct)
+  if (Number.isFinite(stated)) return Math.abs(stated)
+  if (q.inUsdValue && q.outUsdValue) return Math.max(0, 1 - q.outUsdValue / q.inUsdValue)
+  return 1
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -159,8 +169,9 @@ export class Jupiter {
     this.stats.ok++
     return {
       inAmount: body.inAmount,
+      outAmount: body.outAmount,
       outUsd: outputMint === USDC_MINT ? Number(body.outAmount) / 1e6 : (body.outUsdValue ?? 0),
-      impact: Math.abs(Number(body.priceImpactPct) || 0),
+      impact: impactOf(body),
       route: (body.routePlan ?? []).map((r) => r.swapInfo?.label ?? '?'),
       quotedAt: Date.now(),
     }

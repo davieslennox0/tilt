@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { isLocal } from '../lib/rate-limit.js'
 
 const MAX_ROWS = 200
 const PER_IP_PER_MIN = 10
@@ -48,7 +49,9 @@ export function crashRoutes(app: FastifyInstance, db: Database.Database) {
     return { ok: true }
   })
 
-  app.get<{ Querystring: { limit?: string } }>('/crash/latest', async (req) => {
+  app.get<{ Querystring: { limit?: string } }>('/crash/latest', async (req, reply) => {
+    // reports describe people's phones: readable from the server itself only
+    if (!isLocal(req.ip)) return reply.code(404).send({ error: 'not_found' })
     const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 1))
     const rows = latest.all(limit) as { id: number; at: number; report: string }[]
     return { crashes: rows.map((r) => ({ id: r.id, at: new Date(r.at).toISOString(), ...JSON.parse(r.report) })) }

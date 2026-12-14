@@ -1,0 +1,105 @@
+import Database from 'better-sqlite3'
+import Fastify from 'fastify'
+import { describe, expect, it } from 'vitest'
+import { CoinGeckoError } from '../src/coingecko/client.js'
+import { breaksCap, simFailure } from '../src/execute/build.js'
+import { impactOf } from '../src/jupiter/client.js'
+import { TieredCache } from '../src/lib/cache.js'
+import { lastGood } from '../src/lib/last-good.js'
+import { rateLimit } from '../src/lib/rate-limit.js'
+import { align, makeGrid } from '../src/risk/stats.js'
+import { usMarketOpen } from '../src/risk/xstock.js'
+import { mergeHoldings, spendable, WSOL_MINT } from '../src/solana/rpc.js'
+import { ActivityLog } from '../src/store/activity.js'
+import { TwapStore } from '../src/store/twap.js'
+
+describe('swap guards', () => {
+  it('refuses a build priced worse than the quote, or with a looser minimum than the cap', () => {
+    expect(breaksCap('10000', { outAmount: '9990', otherAmountThreshold: '9960' }, 30)).toBeNull()
+    expect(breaksCap('10000', { outAmount: '9900', otherAmountThreshold: '9870' }, 30)).toBe('price_moved')
+    expect(breaksCap('10000', { outAmount: '10000', otherAmountThreshold: '9000' }, 30)).toBe('slippage_cap')
+  })
+  it('explains failed trial runs', () => {
+    expect(simFailure('InsufficientFundsForFee')).toBe('insufficient_sol')
+    expect(simFailure('AccountNotFound', null)).toBe('insufficient_sol')
+    expect(simFailure({ InstructionError: [2, { Custom: 1 }] }, ['Transfer: insufficient lamports 1, need 2'])).toBe(
+      'insufficient_sol',
+    )
+    expect(simFailure({ InstructionError: [4, { Custom: 6001 }] })).toBe('slippage_exceeded')
+    expect(simFailure({ InstructionError: [4, { Custom: 60011 }] })).toMatch(/^simulation_failed/)
+  })
+  it('never reads a missing price impact as zero', () => {
+    expect(impactOf({ priceImpactPct: '-0.002' })).toBe(0.002)
+    expect(impactOf({ priceImpactPct: '0' })).toBe(0)
+    expect(impactOf({ inUsdValue: 100, outUsdValue: 90 })).toBeCloseTo(0.1)
+    expect(impactOf({})).toBe(1)
+  })
+  it('sells native SOL only, not wrapped', () => {
+    const acc = { account: { data: { parsed: { info: { mint: WSOL_MINT, tokenAmount: { amount: '7', decimals: 9, uiAmountString: '0' } } } } } }
+    const h = mergeHoldings(100, [{ a: acc, program: 'spl' }])
+    expect(h[0].raw).toBe('107')
+    expect(spendable(h).get(WSOL_MINT)).toBe(100n)
+  })
+})
+
+describe('lastGood', () => {
+  const cache = () => new TieredCache(null)
+  it('serves the previous answer, marked stale, when the upstream fails or stalls', async () => {
+    const c = cache()
+    expect(await lastGood(c, 'k', async () => ({ a: 1 }))).toEqual({ a: 1 })
+    expect(await lastGood(c, 'k', () => Promise.reject(new Error('down')))).toEqual({ a: 1, stale: true })
+    expect(await lastGood(c, 'k', () => new Promise<never>(() => {}), 10)).toEqual({ a: 1, stale: true })
+  })
+  it('fails without a previous answer, and never hides a plan-gated endpoint', async () => {
+    const c = cache()
+    await expect(lastGood(c, 'k', () => Promise.reject(new Error('down')))).rejects.toThrow('down')
+    await lastGood(c, 'k', async () => ({ a: 1 }))
+    const gated = new CoinGeckoError('x', 403, 'ping', true)
+    await expect(lastGood(c, 'k', () => Promise.reject(gated))).rejects.toBe(gated)
+  })
+})
+
+it('limits requests per address, builds more tightly', async () => {
+  const app = Fastify()
+  rateLimit(app, { all: 4, heavy: 2 }, false)
+  app.get('/prices', async () => ({}))
+  app.post('/execute/build', async () => ({}))
+  const build = () => app.inject({ method: 'POST', url: '/execute/build' })
+  expect([(await build()).statusCode, (await build()).statusCode, (await build()).statusCode]).toEqual([200, 200, 429])
+  expect((await app.inject('/prices')).statusCode).toBe(200)
+  const last = await app.inject('/prices')
+  expect(last.statusCode).toBe(429)
+  expect(Number(last.headers['retry-after'])).toBeGreaterThan(0)
+  expect((await app.inject({ url: '/prices', remoteAddress: '10.0.0.9' })).statusCode).toBe(200)
+})
+
+it('keeps plans and activity private to the device that made them', () => {
+  const db = new Database(':memory:')
+  const twaps = new TwapStore(db)
+  const plan = { owner: 'w', cardId: null, headline: 'h', sells: [], buys: [], slices: 3, intervalMs: 1, nextAt: 0, pushToken: null }
+  twaps.create({ ...plan, device: 'mine' })
+  expect(twaps.list('w', 'mine')).toHaveLength(1)
+  expect(twaps.list('w', 'other')).toHaveLength(0)
+  expect(new TwapStore(db).list('w', 'mine')).toHaveLength(1) // reopening an existing table
+  const log = new ActivityLog(db)
+  log.add({ owner: 'w', device: 'other', kind: 'executed', cardId: null, detail: { headline: 'spam' } })
+  log.add({ owner: 'w', kind: 'alert', cardId: null, detail: {} })
+  expect(log.list('w', 'mine').map((x) => x.kind)).toEqual(['alert'])
+})
+
+it('counts returns the 5 sigma limit pulled in', () => {
+  const grid = makeGrid(60 * 40, 60, 40)
+  const bars = grid.map((t, i) => {
+    const c = 100 + (i % 2) * 0.1 + (i === 20 ? 50 : 0)
+    return { t, o: c, h: c, l: c, c, v: 1 }
+  })
+  expect(align(bars, grid, 60).clipped).toBe(2)
+  expect(align(bars.filter((_, i) => i !== 20), grid, 60).clipped).toBe(0)
+})
+
+it('keeps the US market closed on NYSE holidays', () => {
+  expect(usMarketOpen(new Date('2026-12-24T16:00:00Z'))).toBe(true)
+  expect(usMarketOpen(new Date('2026-12-25T16:00:00Z'))).toBe(false)
+  expect(usMarketOpen(new Date('2026-12-14T09:45:00Z'))).toBe(false)
+  expect(usMarketOpen(new Date('2026-12-14T14:31:00Z'))).toBe(true)
+})

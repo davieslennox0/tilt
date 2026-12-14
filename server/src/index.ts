@@ -22,9 +22,10 @@ import { assetRoutes } from './routes/asset.js'
 import { Catalog } from './market/catalog.js'
 import { marketRoutes } from './routes/market.js'
 import { priceRoutes } from './routes/prices.js'
+import { rateLimit } from './lib/rate-limit.js'
 
 const env = loadEnv()
-const app = Fastify({ logger: { level: 'info' }, trustProxy: true })
+const app = Fastify({ logger: { level: 'info' }, trustProxy: 'loopback' })
 const cache = new TieredCache(env.DB_PATH, {
   memMaxBytes: env.CACHE_MEM_MB * 1024 * 1024,
   dbMaxBytes: env.CACHE_DB_MAX_MB * 1024 * 1024,
@@ -48,6 +49,8 @@ const llm = env.CEREBRAS_API_KEY ? new Cerebras({ apiKey: env.CEREBRAS_API_KEY, 
 await app.register(cors, {
   origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(',') : false,
 })
+
+rateLimit(app)
 
 type KeyInfo = {
   plan: string
@@ -80,7 +83,7 @@ app.get('/health', async () => {
 })
 
 crashRoutes(app, stateDb)
-walletRoutes(app, { rpc, cg, jup, reserves })
+walletRoutes(app, { rpc, cg, jup, reserves, cache })
 const { computeRisk } = riskRoutes(app, { rpc, cg, jup, reserves, cache })
 priceRoutes(app, { cg })
 const catalog = new Catalog(cg, cache)

@@ -6,6 +6,8 @@ export type TwapStatus = 'active' | 'done' | 'cancelled'
 export type Twap = {
   id: string
   owner: string
+  /** hash of the app install that made the plan; the only one that may see or change it */
+  device: string
   cardId: string | null
   headline: string
   sells: TwapSell[]
@@ -34,6 +36,8 @@ export class TwapStore {
       push_token TEXT, notified_at INTEGER, notify_count INTEGER NOT NULL DEFAULT 0,
       pending TEXT, created_at INTEGER NOT NULL)`)
     db.exec('CREATE INDEX IF NOT EXISTS twaps_owner ON twaps(owner, created_at DESC)')
+    if (!(db.pragma('table_info(twaps)') as { name: string }[]).some((c) => c.name === 'device'))
+      db.exec("ALTER TABLE twaps ADD COLUMN device TEXT NOT NULL DEFAULT ''")
     db.exec('CREATE INDEX IF NOT EXISTS twaps_due ON twaps(status, next_at)')
   }
 
@@ -41,6 +45,7 @@ export class TwapStore {
     return {
       id: r.id as string,
       owner: r.owner as string,
+      device: r.device as string,
       cardId: (r.card_id as string) ?? null,
       headline: r.headline as string,
       sells: JSON.parse(r.sells as string),
@@ -62,10 +67,10 @@ export class TwapStore {
     const id = randomBytes(10).toString('hex')
     this.db
       .prepare(
-        `INSERT INTO twaps (id, owner, card_id, headline, sells, buys, slices, interval_ms, next_at, status, push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+        `INSERT INTO twaps (id, owner, device, card_id, headline, sells, buys, slices, interval_ms, next_at, status, push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
       )
-      .run(id, t.owner, t.cardId, t.headline, JSON.stringify(t.sells), JSON.stringify(t.buys), t.slices, t.intervalMs, t.nextAt, t.pushToken, now)
+      .run(id, t.owner, t.device, t.cardId, t.headline, JSON.stringify(t.sells), JSON.stringify(t.buys), t.slices, t.intervalMs, t.nextAt, t.pushToken, now)
     return this.get(id)!
   }
 
@@ -74,8 +79,8 @@ export class TwapStore {
     return r ? this.from(r) : null
   }
 
-  list(owner: string, limit = 20): Twap[] {
-    return (this.db.prepare('SELECT * FROM twaps WHERE owner = ? ORDER BY created_at DESC LIMIT ?').all(owner, limit) as Row[]).map((r) => this.from(r))
+  list(owner: string, device = '', limit = 20): Twap[] {
+    return (this.db.prepare('SELECT * FROM twaps WHERE owner = ? AND device = ? ORDER BY created_at DESC LIMIT ?').all(owner, device, limit) as Row[]).map((r) => this.from(r))
   }
 
   due(now = Date.now()): Twap[] {

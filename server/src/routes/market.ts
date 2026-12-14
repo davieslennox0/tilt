@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGecko, CoinGeckoError } from '../coingecko/client.js'
 import { deepestIncluded, deepestPool, PoolSummary, tokensMulti } from '../coingecko/onchain.js'
 import type { TieredCache } from '../lib/cache.js'
+import { lastGood } from '../lib/last-good.js'
 import { Catalog } from '../market/catalog.js'
 import { windowCandle } from '../market/candle.js'
 import { barSeconds, fetchBars, isTimeframe, Timeframe, TIMEFRAMES } from '../market/ohlcv.js'
@@ -12,6 +13,7 @@ import {
   correlationMatrix,
   makeGrid,
   MIN_CONFIDENT_SAMPLES,
+  MIN_VOL_TRADES,
   present,
   priceChange,
   SECONDS_PER_YEAR,
@@ -71,7 +73,7 @@ export function rankXstocks(rows: { mint: string; symbol: string; pool: PoolSumm
 }
 
 /** A gated endpoint must surface; anything else only costs us that one token. */
-async function optional<T>(p: Promise<T>, fallback: T): Promise<T> {
+async function optional<T>(p: Promise<T>, fallback: T, onMiss?: () => void): Promise<T> {
   try {
     return await p
   } catch (e) {
@@ -105,19 +107,25 @@ export function marketRoutes(
     const step = barSeconds(tf)
     const grid = makeGrid(Date.now() / 1000, step, TIMEFRAMES[tf].limit)
     const annual = Math.sqrt(SECONDS_PER_YEAR / step)
+    let failed = 0
+    const miss = () => failed++
 
     const rows = (
       await Promise.all(
         tokens.map(async (t) => {
-          const pool = await optional(deepestPool(cg, t.mint), null)
+          const pool = await optional(deepestPool(cg, t.mint), null, miss)
           if (!pool || !(pool.reserveUsd > 0)) return null
           reserves?.record(pool.address, pool.reserveUsd)
-          const bars = await optional(fetchBars(cg, pool.chartAddress, t.mint, tf), [])
+          const bars = await optional(fetchBars(cg, pool.chartAddress, t.mint, tf), [], miss)
           return { ...t, pool, series: align(bars, grid, step), candle: windowCandle(bars, tf) }
         }),
       )
     ).filter((r) => r != null)
     if (!rows.length) throw new Error('No market data available')
+    // a half-empty map is worse than the last full one, which the caller falls back to
+    if (failed > tokens.length / 4) throw new Error(`Market data incomplete: ${failed} lookups failed`)
+    const clipped = rows.filter((r) => r.series.clipped).map((r) => `${r.symbol}:${r.series.clipped}`)
+    if (clipped.length) app.log.info({ tf, clipped }, 'returns limited to 5 sigma')
 
     const series = new Map<string, Aligned>(rows.map((r) => [r.mint, r.series]))
     // SOL and BTC are in the universe, so the benchmarks reuse their series.
@@ -145,7 +153,7 @@ export function marketRoutes(
       referenceUsd: REFERENCE_ORDER_USD,
       assets: rows.map((r) => {
         const rets = present(r.series.returns)
-        const vol = stdev(rets)
+        const vol = r.series.observed >= MIN_VOL_TRADES ? stdev(rets) : null
         const reserve = r.pool.reserveUsd
         const change = (w: number) => reserves?.change(r.pool.address, reserve, w) ?? null
         const rc = { '5m': change(300), '1h': change(3600), '24h': change(86400), '7d': change(7 * 86400) }
@@ -225,8 +233,9 @@ export function marketRoutes(
       // Same answer for everyone, so one computation a minute serves all users.
       // Keyed by the current bar, so the first request after a rollover rebuilds the candles.
       const bar = Math.floor(Date.now() / 1000 / barSeconds(tf))
-      return await cache.wrap(`market:risk:v3:${tf}:${bar}:${picks.map((p) => p.mint).join()}`, 60_000, () =>
-        compute(tf, picks),
+      const set = `${tf}:${picks.map((p) => p.mint).join()}`
+      return await lastGood(cache, `market:${set}`, () =>
+        cache.wrap(`market:risk:v4:${bar}:${set}`, 60_000, () => compute(tf, picks)),
       )
     } catch (e) {
       req.log.error(e)
@@ -234,7 +243,7 @@ export function marketRoutes(
         return reply
           .code(502)
           .send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
-      return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message })
+      return reply.code(502).send({ error: 'upstream_error' })
     }
   })
 }

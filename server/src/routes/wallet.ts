@@ -5,6 +5,8 @@ import { isPubkey, RawHolding, SolanaRpc } from '../solana/rpc.js'
 import { cpmmExitUsd, isDust, isIlliquid } from '../portfolio/valuation.js'
 import type { Jupiter } from '../jupiter/client.js'
 import type { ReserveHistory } from '../store/reserves.js'
+import type { TieredCache } from '../lib/cache.js'
+import { lastGood } from '../lib/last-good.js'
 
 /** Top holdings by quoted value that get a live Jupiter exit quote instead of the CPMM estimate. */
 export const JUPITER_EXIT_TOP_N = 10
@@ -205,12 +207,12 @@ export async function applyJupiterExits(rows: Holding[], jup: Jupiter, budgetMs 
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 
-export function walletRoutes(app: FastifyInstance, deps: ScanDeps) {
+export function walletRoutes(app: FastifyInstance, deps: ScanDeps & { cache: TieredCache }) {
   app.get<{ Params: { pubkey: string } }>('/wallet/:pubkey/scan', async (req, reply) => {
     const { pubkey } = req.params
     if (!isPubkey(pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
     try {
-      return await scanWallet(pubkey, deps)
+      return await lastGood(deps.cache, `scan:${pubkey}`, () => scanWallet(pubkey, deps))
     } catch (e) {
       if (e instanceof CoinGeckoError) {
         req.log.error({ endpoint: e.endpoint, status: e.status, gated: e.gated }, e.message)
@@ -219,8 +221,7 @@ export function walletRoutes(app: FastifyInstance, deps: ScanDeps) {
           .send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
       }
       req.log.error(e)
-      const cause = (e as { cause?: { code?: string } }).cause?.code
-      return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message, cause })
+      return reply.code(502).send({ error: 'upstream_error' })
     }
   })
 }

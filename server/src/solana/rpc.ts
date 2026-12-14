@@ -10,6 +10,8 @@ export type RawHolding = {
   decimals: number
   uiAmount: number
   accounts: number
+  /** SOL only: lamports outside wSOL accounts, which is what a swap can spend */
+  nativeRaw?: string
 }
 
 type ParsedTokenAccount = {
@@ -76,6 +78,10 @@ export class SolanaRpc {
   }
 }
 
+/** What a swap can sell, per mint. Wrapped SOL is left out: Jupiter wraps native SOL itself. */
+export const spendable = (raw: RawHolding[]) =>
+  new Map(raw.map((h) => [h.mint, BigInt(h.mint === WSOL_MINT ? (h.nativeRaw ?? '0') : h.raw)]))
+
 export function mergeHoldings(
   lamports: number,
   accounts: { a: ParsedTokenAccount; program: 'spl' | 'token2022' }[],
@@ -89,6 +95,7 @@ export function mergeHoldings(
       decimals: 9,
       uiAmount: lamports / 1e9,
       accounts: 0,
+      nativeRaw: String(lamports),
     })
   }
   for (const { a, program } of accounts) {

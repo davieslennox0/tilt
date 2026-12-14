@@ -20,6 +20,8 @@ export type Aligned = {
   /** volume per grid step (0 where no bar) */
   volume: number[]
   closes: (number | null)[]
+  /** returns the 5σ limit pulled in */
+  clipped: number
 }
 
 /** Grid from `end` back `n` steps of `stepSec`, aligned to the step. */
@@ -50,7 +52,9 @@ export function align(bars: Bar[], grid: number[], stepSec: number): Aligned {
     const p = i > 0 ? closes[i - 1] : null
     return c != null && p != null && c > 0 && p > 0 ? Math.log(c / p) : null
   })
-  return { grid, returns: winsorize(returns), observed, volume, closes }
+  const limited = winsorize(returns)
+  const clipped = limited.filter((r, i) => r !== returns[i]).length
+  return { grid, returns: limited, observed, volume, closes, clipped }
 }
 
 export const WINSOR_SIGMA = 5
@@ -135,6 +139,8 @@ export function covariance(x: number[], y: number[]): number | null {
 }
 
 export const MIN_CONFIDENT_SAMPLES = 30
+/** With fewer traded bars than this, a volatility figure would rest on one or two prints, so none is given. */
+export const MIN_VOL_TRADES = 5
 
 export type Matrix = {
   ids: string[]

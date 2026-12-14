@@ -5,10 +5,12 @@ import { CoinGecko } from '../coingecko/client.js'
 import { Jupiter, USDC_MINT } from '../jupiter/client.js'
 import { deepestPool, tokensMulti } from '../coingecko/onchain.js'
 import { computeDrift, loadRegistry, type Registry, simplePrices, usMarketOpen } from '../risk/xstock.js'
-import { isPubkey, SolanaRpc } from '../solana/rpc.js'
+import { isPubkey, SolanaRpc, spendable } from '../solana/rpc.js'
+import { deviceOf } from '../lib/device.js'
 import { buildAllowlist } from '../copilot/cards.js'
 import {
   assemble,
+  breaksCap,
   BLOCKHASH_SLOTS_TO_EXPIRY,
   driftBps,
   MAX_CU,
@@ -16,6 +18,7 @@ import {
   MAX_QUOTE_AGE_MS,
   planLegs,
   type Action,
+  simFailure,
   slippageBps,
   toBase64,
 } from '../execute/build.js'
@@ -101,7 +104,7 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
   const bad = action.buys.filter((b) => !allowed.has(b.mint) && b.mint !== chosen)
   if (bad.length) return { ok: false, status: 400, body: { error: 'buy_not_allowlisted', mints: bad.map((b) => b.mint) } }
 
-  const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
+  const balances = spendable(raw)
   if (chosen && action.sells.some((s) => s.raw != null && BigInt(s.raw) > (balances.get(s.mint) ?? 0n)))
     return { ok: false, status: 400, body: { error: 'insufficient_usdc' } }
   const { legs, skipped } = planLegs(action, balances)
@@ -134,6 +137,11 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         fail('quote_stale')
         continue
       }
+      const broken = breaksCap(q.outAmount, b, slip)
+      if (broken) {
+        fail(broken)
+        continue
+      }
       // 3. simulate at max CU to size the compute limit, then rebuild at 1.2×
       const sim = await deps.rpc.call<{
         context: { slot: number }
@@ -143,7 +151,7 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' },
       ])
       if (sim.value.err) {
-        fail(`simulation_failed: ${JSON.stringify(sim.value.err).slice(0, 120)}`)
+        fail(simFailure(sim.value.err, sim.value.logs))
         continue
       }
       const cu = Math.min(MAX_CU, Math.ceil((sim.value.unitsConsumed ?? 400_000) * 1.2) + 10_000)
@@ -163,11 +171,16 @@ export async function buildAction(deps: BuildDeps, owner: string, action: Action
         tx: toBase64(assemble(b, owner, cu)),
       })
     } catch (e) {
-      fail((e as Error).message.slice(0, 160))
+      const m = (e as Error).message
+      fail(/^jupiter_build_failed/.test(m) ? m.slice(0, 160) : 'upstream_error')
     }
   }
   if (built.length === 0) return { ok: false, status: 422, body: { error: 'no_leg_built', errors } }
   const expiresAt = Math.min(...built.map((l) => l.quotedAt)) + MAX_QUOTE_AGE_MS
+  if (Date.now() > expiresAt) {
+    const { inputMint, outputMint } = built[0]
+    return { ok: false, status: 422, body: { error: 'no_leg_built', errors: [{ inputMint, outputMint, error: 'quote_stale' }] } }
+  }
   return { ok: true, legs: built, errors, minContextSlot, expiresAt }
 }
 
@@ -193,6 +206,7 @@ export function executeRoutes(
     const { legs: built, errors, minContextSlot, expiresAt } = r
     deps.activity.add({
       owner,
+      device: deviceOf(req),
       kind: 'built',
       cardId: cardId ?? null,
       detail: { legs: built.length, errors: errors.length },
@@ -226,7 +240,7 @@ export function executeRoutes(
     ])
     if (!r.ok) return reply.code(r.status).send(r.body)
     const { legs, errors, minContextSlot, expiresAt } = r
-    deps.activity.add({ owner, kind: 'built', cardId: null, detail: { legs: legs.length, errors: errors.length } })
+    deps.activity.add({ owner, device: deviceOf(req), kind: 'built', cardId: null, detail: { legs: legs.length, errors: errors.length } })
     return {
       owner,
       cardId: null,
@@ -262,6 +276,7 @@ export function executeRoutes(
     })
     deps.activity.add({
       owner: p.data.owner,
+      device: deviceOf(req),
       kind: 'executed',
       cardId: p.data.cardId ?? null,
       detail: { headline: p.data.headline, statuses },
@@ -271,6 +286,6 @@ export function executeRoutes(
 
   app.get<{ Params: { pubkey: string } }>('/wallet/:pubkey/activity', async (req, reply) => {
     if (!isPubkey(req.params.pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
-    return { items: deps.activity.list(req.params.pubkey, 100) }
+    return { items: deps.activity.list(req.params.pubkey, deviceOf(req), 100) }
   })
 }

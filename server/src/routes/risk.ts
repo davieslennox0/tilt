@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { CoinGeckoError } from '../coingecko/client.js'
 import { deepestPool, PoolSummary } from '../coingecko/onchain.js'
 import { TieredCache } from '../lib/cache.js'
+import { lastGood } from '../lib/last-good.js'
 import { Candle, windowCandle } from '../market/candle.js'
 import { barSeconds, fetchBars, isTimeframe, Timeframe, TIMEFRAMES } from '../market/ohlcv.js'
 import { cpmmImpact, liquidityHealth, searchSafeMax, SafeMax } from '../risk/liquidity.js'
@@ -14,6 +15,7 @@ import {
   hhi,
   makeGrid,
   MIN_CONFIDENT_SAMPLES,
+  MIN_VOL_TRADES,
   portfolioReturns,
   present,
   priceChange,
@@ -136,7 +138,7 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     if (!isPubkey(pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
     if (!isTimeframe(tf)) return reply.code(400).send({ error: 'invalid_tf', allowed: Object.keys(TIMEFRAMES) })
     try {
-      return await computeRisk(pubkey, tf)
+      return await lastGood(deps.cache, `risk:${pubkey}:${tf}`, () => computeRisk(pubkey, tf))
     } catch (e) {
       if (e instanceof CoinGeckoError) {
         req.log.error({ endpoint: e.endpoint, status: e.status, gated: e.gated }, e.message)
@@ -145,7 +147,7 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
           .send({ error: e.gated ? 'coingecko_gated' : 'coingecko_error', endpoint: e.endpoint, status: e.status })
       }
       req.log.error(e)
-      return reply.code(502).send({ error: 'upstream_error', message: (e as Error).message })
+      return reply.code(502).send({ error: 'upstream_error' })
     }
   })
 
@@ -223,7 +225,7 @@ export function riskRoutes(app: FastifyInstance, deps: ScanDeps & { cache: Tiere
     const assets: AssetRisk[] = nodes.map((h) => {
       const s = series.get(h.mint)!
       const rets = present(s.returns)
-      const vol = stdev(rets)
+      const vol = STABLE_MINTS.has(h.mint) || s.observed >= MIN_VOL_TRADES ? stdev(rets) : null
       const reserve = h.pool!.reserveUsd
       const rc = Object.fromEntries(
         Object.entries(RESERVE_WINDOWS).map(([k, w]) => [

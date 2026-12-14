@@ -28,8 +28,13 @@ export function loadRegistry(cg: CoinGecko, cache: TieredCache): Promise<Registr
   })
 }
 
+const NYSE_HOLIDAYS = new Set([
+  ...['2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31'],
+  ...['2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'],
+])
+
 /**
- * US equity regular session: Mon–Fri 09:30–16:00 America/New_York (holidays ignored for v1).
+ * US equity regular session: Mon–Fri 09:30–16:00 America/New_York minus full-day NYSE holidays (early closes ignored).
  * Uses the real New York offset, so it is 13:30–20:00 UTC in summer (EDT) and
  * 14:30–21:00 UTC in winter (EST).
  */
@@ -37,6 +42,9 @@ export function usMarketOpen(at: Date = new Date()): boolean {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: 'numeric',
     minute: 'numeric',
     hourCycle: 'h23',
@@ -44,6 +52,7 @@ export function usMarketOpen(at: Date = new Date()): boolean {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
   const wd = get('weekday')
   if (wd === 'Sat' || wd === 'Sun') return false
+  if (NYSE_HOLIDAYS.has(`${get('year')}-${get('month')}-${get('day')}`)) return false
   const mins = Number(get('hour')) * 60 + Number(get('minute'))
   return mins >= 9 * 60 + 30 && mins < 16 * 60
 }

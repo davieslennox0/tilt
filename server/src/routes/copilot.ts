@@ -111,7 +111,7 @@ export function copilotRoutes(
       )
     } catch (e) {
       req.log.error(e)
-      return reply.code(502).send({ error: 'copilot_error', message: (e as Error).message })
+      return reply.code(502).send({ error: 'copilot_error' })
     }
   })
 

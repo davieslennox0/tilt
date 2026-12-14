@@ -16,12 +16,14 @@ export class ActivityLog {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       owner TEXT NOT NULL, kind TEXT NOT NULL, card_id TEXT, detail TEXT NOT NULL, at INTEGER NOT NULL)`)
     db.exec('CREATE INDEX IF NOT EXISTS activity_owner_at ON activity(owner, at DESC)')
+    if (!(db.pragma('table_info(activity)') as { name: string }[]).some((c) => c.name === 'device'))
+      db.exec("ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT ''")
   }
 
-  add(e: { owner: string; kind: string; cardId: string | null; detail: unknown }, at = Date.now()) {
+  add(e: { owner: string; device?: string; kind: string; cardId: string | null; detail: unknown }, at = Date.now()) {
     this.db
-      .prepare('INSERT INTO activity (owner, kind, card_id, detail, at) VALUES (?, ?, ?, ?, ?)')
-      .run(e.owner, e.kind, e.cardId, JSON.stringify(e.detail ?? null), at)
+      .prepare('INSERT INTO activity (owner, device, kind, card_id, detail, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(e.owner, e.device ?? '', e.kind, e.cardId, JSON.stringify(e.detail ?? null), at)
     this.db
       .prepare(
         `DELETE FROM activity WHERE owner = ? AND (at < ? OR id NOT IN (SELECT id FROM activity WHERE owner = ? ORDER BY at DESC LIMIT 500))`,
@@ -29,13 +31,14 @@ export class ActivityLog {
       .run(e.owner, at - 90 * 86_400_000, e.owner)
   }
 
-  list(owner: string, limit = 100): ActivityItem[] {
+  /** What this device did, plus the server's own alerts about the wallet. */
+  list(owner: string, device = '', limit = 100): ActivityItem[] {
     return (
       this.db
         .prepare(
-          'SELECT id, owner, kind, card_id, detail, at FROM activity WHERE owner = ? ORDER BY at DESC, id DESC LIMIT ?',
+          `SELECT id, owner, kind, card_id, detail, at FROM activity WHERE owner = ? AND (device = ? OR kind = 'alert') ORDER BY at DESC, id DESC LIMIT ?`,
         )
-        .all(owner, limit) as {
+        .all(owner, device, limit) as {
         id: number
         owner: string
         kind: string

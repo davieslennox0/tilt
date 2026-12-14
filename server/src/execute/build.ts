@@ -32,6 +32,30 @@ export function slippageBps(impact: number, drift: number | null = null): number
 export const driftBps = (drift: number | null) =>
   drift != null && Math.abs(drift) > DRIFT_THRESHOLD ? Math.round(Math.abs(drift) * 10_000) : 0
 
+/** The build prices the route again. Refuse it if that price, or the minimum it enforces, is worse than the cap allows. */
+export function breaksCap(
+  quotedOut: string,
+  b: Pick<BuildResponse, 'outAmount' | 'otherAmountThreshold'>,
+  slip: number,
+): 'price_moved' | 'slippage_cap' | null {
+  const floor = (x: string) => (BigInt(x) * BigInt(10_000 - slip)) / 10_000n
+  if (BigInt(b.outAmount) < floor(quotedOut)) return 'price_moved'
+  // one unit of rounding is fine
+  if (BigInt(b.otherAmountThreshold) + 1n < floor(b.outAmount)) return 'slippage_cap'
+  return null
+}
+
+/** Why the trial run failed, as a code the app can explain. */
+export function simFailure(err: unknown, logs: string[] | null = []): string {
+  const e = typeof err === 'string' ? err : JSON.stringify(err)
+  const log = (logs ?? []).join('\n')
+  if (/InsufficientFundsFor(Fee|Rent)|AccountNotFound/.test(e) || /insufficient lamports/i.test(log))
+    return 'insufficient_sol'
+  if (/"Custom":6001\b/.test(e) || /slippage/i.test(log)) return 'slippage_exceeded'
+  if (/insufficient funds/i.test(log)) return 'insufficient_balance'
+  return `simulation_failed: ${e.slice(0, 120)}`
+}
+
 /** `raw` (absolute base units, used by TWAP slices) overrides `pct` when present. */
 export type Action = {
   sells: { mint: string; pct: number; raw?: string }[]

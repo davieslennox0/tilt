@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { loadRegistry } from '../risk/xstock.js'
-import { isPubkey } from '../solana/rpc.js'
+import { isPubkey, spendable } from '../solana/rpc.js'
+import { deviceOf } from '../lib/device.js'
 import { buildAllowlist } from '../copilot/cards.js'
 import { planLegs, SOL_FEE_RESERVE_LAMPORTS } from '../execute/build.js'
 import { WSOL_MINT } from '../solana/rpc.js'
@@ -29,7 +30,7 @@ const Report = z.object({ owner: Pubkey, signatures: z.array(z.string().min(32).
 
 /** Public view: bigint-safe strings, no push token. */
 export const view = (t: Twap) => {
-  const { pushToken: _p, pending: _q, ...rest } = t
+  const { pushToken: _p, pending: _q, device: _d, ...rest } = t
   return { ...rest, hasPush: !!t.pushToken, due: t.status === 'active' && Date.now() >= t.nextAt }
 }
 
@@ -48,7 +49,7 @@ export function twapRoutes(
     if (action.buys.some((b) => !allowed.has(b.mint))) return reply.code(400).send({ error: 'buy_not_allowlisted' })
 
     // freeze the total to sell per mint from today's balance
-    const balances = new Map(raw.map((h) => [h.mint, BigInt(h.raw)]))
+    const balances = spendable(raw)
     const sells = action.sells
       .map((s) => {
         let bal = balances.get(s.mint) ?? 0n
@@ -68,6 +69,7 @@ export function twapRoutes(
     const pushToken = p.data.pushToken && isExpoToken(p.data.pushToken) ? p.data.pushToken : null
     const t = deps.twaps.create({
       owner,
+      device: deviceOf(req),
       cardId: p.data.cardId ?? null,
       headline: p.data.headline,
       sells,
@@ -77,20 +79,20 @@ export function twapRoutes(
       nextAt: Date.now(), // first slice is due now
       pushToken,
     })
-    deps.activity.add({ owner, kind: 'twap_created', cardId: t.cardId, detail: { twapId: t.id, headline: t.headline, slices, intervalMin: t.intervalMs / 60_000, fullImpactBps: Math.round(worst * 10_000) } })
+    deps.activity.add({ owner, device: t.device, kind: 'twap_created', cardId: t.cardId, detail: { twapId: t.id, headline: t.headline, slices, intervalMin: t.intervalMs / 60_000, fullImpactBps: Math.round(worst * 10_000) } })
     return { twap: view(t) }
   })
 
   app.get<{ Params: { pubkey: string } }>('/wallet/:pubkey/twaps', async (req, reply) => {
     if (!isPubkey(req.params.pubkey)) return reply.code(400).send({ error: 'invalid_pubkey' })
-    return { twaps: deps.twaps.list(req.params.pubkey).map(view) }
+    return { twaps: deps.twaps.list(req.params.pubkey, deviceOf(req)).map(view) }
   })
 
   /** Build the next slice (re-quoted now). 425 if it isn't due yet. */
   app.post<{ Params: { id: string } }>('/twap/:id/build', async (req, reply) => {
     const p = OwnerOnly.safeParse(req.body)
     const t = deps.twaps.get(req.params.id)
-    if (!p.success || !t || t.owner !== p.data.owner) return reply.code(404).send({ error: 'not_found' })
+    if (!p.success || !t || t.owner !== p.data.owner || t.device !== deviceOf(req)) return reply.code(404).send({ error: 'not_found' })
     if (t.status !== 'active') return reply.code(409).send({ error: `twap_${t.status}` })
     if (Date.now() < t.nextAt - 30_000) return reply.code(425).send({ error: 'not_due', nextAt: t.nextAt })
     const amounts = Object.fromEntries(t.sells.map((s) => [s.mint, sliceRaw(s, t.slices, t.done)]))
@@ -105,7 +107,7 @@ export function twapRoutes(
     }
     // what will actually be sold this slice, clipped to live balances (for bookkeeping on report)
     const raw = await deps.rpc.holdings(t.owner)
-    const { legs } = planLegs(action, new Map(raw.map((h) => [h.mint, BigInt(h.raw)])))
+    const { legs } = planLegs(action, spendable(raw))
     const sold: Record<string, bigint> = {}
     for (const l of legs) sold[l.inputMint] = (sold[l.inputMint] ?? 0n) + l.amount
     const r = await buildAction(deps, t.owner, action, TWAP_MAX_SLICE_IMPACT)
@@ -117,7 +119,7 @@ export function twapRoutes(
   app.post<{ Params: { id: string } }>('/twap/:id/report', async (req, reply) => {
     const p = Report.safeParse(req.body)
     const t = deps.twaps.get(req.params.id)
-    if (!p.success || !t || t.owner !== p.data.owner) return reply.code(404).send({ error: 'not_found' })
+    if (!p.success || !t || t.owner !== p.data.owner || t.device !== deviceOf(req)) return reply.code(404).send({ error: 'not_found' })
     const st = await deps.rpc
       .call<{ value: ({ err: unknown; confirmationStatus?: string } | null)[] }>('getSignatureStatuses', [p.data.signatures, { searchTransactionHistory: true }])
       .catch(() => null)
@@ -129,6 +131,7 @@ export function twapRoutes(
     const after = statuses.every((s) => s.status === 'failed') ? t : deps.twaps.completeSlice(t.id)
     deps.activity.add({
       owner: t.owner,
+      device: t.device,
       kind: after?.status === 'done' ? 'twap_done' : 'twap_slice',
       cardId: t.cardId,
       detail: { twapId: t.id, headline: t.headline, slice: t.done + 1, slices: t.slices, statuses },
@@ -139,9 +142,9 @@ export function twapRoutes(
   app.post<{ Params: { id: string } }>('/twap/:id/cancel', async (req, reply) => {
     const p = OwnerOnly.safeParse(req.body)
     const t = deps.twaps.get(req.params.id)
-    if (!p.success || !t || t.owner !== p.data.owner) return reply.code(404).send({ error: 'not_found' })
+    if (!p.success || !t || t.owner !== p.data.owner || t.device !== deviceOf(req)) return reply.code(404).send({ error: 'not_found' })
     deps.twaps.cancel(t.id)
-    deps.activity.add({ owner: t.owner, kind: 'twap_cancelled', cardId: t.cardId, detail: { twapId: t.id, headline: t.headline, done: t.done, slices: t.slices } })
+    deps.activity.add({ owner: t.owner, device: t.device, kind: 'twap_cancelled', cardId: t.cardId, detail: { twapId: t.id, headline: t.headline, done: t.done, slices: t.slices } })
     return { twap: view(deps.twaps.get(t.id)!) }
   })
 
