@@ -1,35 +1,19 @@
 name: demo-video
 on: { push: { branches: [demo-video] }, workflow_dispatch: {} }
 jobs:
-  voice:
+  taptest:
+    permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { name: demo-apk, run-id: 49553965202, github-token: "${{ github.token }}" }
       - run: |
-          sudo apt-get install -y -qq espeak-ng >/dev/null
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q kokoro soundfile
-          python demo/voice.py
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: default, cores: 4, arch: x86_64, profile: pixel_6, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: bash demo/dragtest.sh }
       - uses: actions/upload-artifact@v4
-        with: { name: voice, path: vo/ }
-  compose:
-    needs: voice
-    permissions: { contents: write, actions: read }
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env: { GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: voice, path: vo }
-      - uses: actions/download-artifact@v4
-        with: { name: rec-720-3, run-id: 49547790616, path: rec/a, github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: rec-720-6, run-id: 49553965202, path: rec/b, github-token: "${{ github.token }}" }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q pillow && python3 demo/compose.py
-      - run: ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,bit_rate:format=duration,size -of csv out/tilt-demo-vertical.mp4
-      - uses: actions/upload-artifact@v4
-        with: { name: tilt-demo, path: out/ }
+        if: always()
+        with: { name: taptest, path: out/ }
