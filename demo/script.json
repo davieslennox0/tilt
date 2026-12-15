@@ -1,14 +1,14 @@
 [
- {"id":"01","vo":"This is Tilt. Your Solana portfolio, as live risk terrain."},
- {"id":"02","vo":"Every asset is a 3D candle. Green is up, red is down. The hills underneath are volatility. Majors, memecoins and tokenized stocks, all on one map, powered by CoinGecko onchain data."},
- {"id":"03","vo":"Switch from five minutes to thirty days and the whole terrain reshapes."},
- {"id":"04","vo":"When Wall Street is closed, tokenized stocks keep trading on Solana. Tilt flags where they drift from their reference price, and widens slippage guardrails automatically."},
- {"id":"05","vo":"Connecting is one tap with Mobile Wallet Adapter. Tilt never holds your keys."},
- {"id":"06","vo":"Here's a real wallet in watch-only mode. Those tethers connect assets that move together. Five tokens that all track SOL are really one bet."},
- {"id":"07","vo":"Tilt values each position at what you could actually sell it for, using live Jupiter quotes, not just the screen price."},
- {"id":"08","vo":"Drag the risk dial toward defensive and watch the terrain flatten as weight moves into USDC, cbBTC and tokenized stocks."},
- {"id":"09","vo":"The AI copilot turns that into a concrete hedge, pre-quoted, with impact and slippage shown up front."},
- {"id":"10","vo":"Swipe to hedge. Tilt builds the real transaction and tests it against live mainnet routes, so you see exactly what would happen. This one is simulated, and it passes, with no funds moved. To trade for real, you approve it in your own wallet."},
- {"id":"11","vo":"If an exit is too big for the pool, Tilt splits it into slices and re-quotes each one before you sign."},
- {"id":"12","vo":"Tilt. See your bag the way risk sees it. Download the APK at pitchook dot x y z."}
+ {"id": "01", "vo": "This is Tilt. Your Solana portfolio, as live risk terrain."},
+ {"id": "02", "vo": "Every asset is a 3D candle. Green is up, red is down. The hills underneath are volatility. Majors, memecoins and tokenized stocks, all on one map, powered by CoinGecko onchain data."},
+ {"id": "03", "vo": "Switch from five minutes to thirty days and the whole terrain reshapes."},
+ {"id": "04", "vo": "When Wall Street is closed, tokenized stocks keep trading on Solana. Tilt flags where they drift from their reference price, and widens slippage guardrails automatically."},
+ {"id": "05", "vo": "Connecting is one tap with Mobile Wallet Adapter. Tilt never holds your keys."},
+ {"id": "06", "vo": "Here's a real wallet in watch-only mode. Those tethers connect assets that move together. Five tokens that all track SOL are really one bet."},
+ {"id": "07", "vo": "Tilt values each position at what you could actually sell it for, using live Jupiter quotes, not just the screen price."},
+ {"id": "08", "vo": "Drag the risk dial toward defensive and watch the terrain flatten as weight moves into USDC, cbBTC and tokenized stocks."},
+ {"id": "09", "vo": "Tilt's copilot turns that into a concrete hedge, pre-quoted, with impact and slippage shown up front."},
+ {"id": "10", "vo": "Swipe to hedge. Tilt builds the real transaction and tests it against live mainnet routes, so you see exactly what would happen. This one is simulated, and it passes, with no funds moved. To trade for real, you approve it in your own wallet."},
+ {"id": "11", "vo": "If an exit is too big for the pool, Tilt splits it into slices and re-quotes each one before you sign."},
+ {"id": "12", "vo": "Tilt. See your bag the way risk sees it. Download the APK at pitchook dot x y z."}
 ]

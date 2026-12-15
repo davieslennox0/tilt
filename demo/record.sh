@@ -22,13 +22,13 @@ for t in 5m 1h 24h 7d 30d; do at $t; eval "T_$t='$XY'"; done
 at "US market Open ›"; [ -z "$XY" ] && at "US market Closed ›"; PILL=$XY
 for t in "$T_5m" "$T_1h" "$T_7d" "$T_30d" "$T_24h"; do adb shell input tap $t; sleep 9; done   # warm every range
 MY=$(Y 440)
-START 02; sleep 2; drag $(X 250) $MY $(X 700) $MY 110000; sleep 2; STOP
+START 02; sleep 115; STOP
 START 03; sleep 2; for t in "$T_5m" "$T_1h" "$T_7d" "$T_30d"; do hit $t; sleep 11; done; STOP
 adb shell input tap $T_24h; sleep 6
-START 04; sleep 2; hit $PILL; sleep 12; drag $(X 650) $MY $(X 300) $MY 80000; sleep 2; STOP; shot 04-drift
+START 04; sleep 2; hit $PILL; sleep 95; STOP; shot 04-drift
 adb shell input keyevent BACK; sleep 5; shot 05-back
 at "Try a demo wallet"
-START 06; sleep 1; hit $XY; sleep 45; drag $(X 250) $MY $(X 650) $MY 80000; sleep 1; STOP; shot 06-portfolio
+START 06; sleep 1; hit $XY; sleep 130; STOP; shot 06-portfolio
 tap Skip; sleep 2
 # the Risk Dial's knob sits just under its label
 at Balanced; cp out/ui.xml out/portfolio.xml
