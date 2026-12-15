@@ -1,11 +1,26 @@
 name: demo-video
 on: { push: { branches: [demo-video] }, workflow_dispatch: {} }
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { apk: [release, x86] } }
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          sudo apt-get install -y -qq espeak-ng >/dev/null
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q kokoro soundfile
+          python demo/voice.py
+      - uses: actions/upload-artifact@v4
+        with: { name: voice, path: vo/ }
+  record:
+    strategy: { fail-fast: false, matrix: { size: ["720x1360 280", "540x1020 210"], take: [1, 2] } }
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env: { SIZE: "${{ matrix.size }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -13,12 +28,11 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          curl -fsSLo release.apk https://pitchook.xyz/tilt.apk
+          cp x86/*.apk tilt.apk
           curl -fsSLo wallet.apk "https://github.com/solana-mobile/mobile-wallet-adapter/releases/download/%40solana-mobile%2Fmobile-wallet-adapter-walletlib%401.4.7/fakewallet-v1-debug.apk"
-          if [ "${{ matrix.apk }}" = x86 ]; then cp x86/*.apk tilt.apk; else cp release.apk tilt.apk; fi
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          echo "NAME=rec-$(echo $SIZE | cut -dx -f1)-${{ matrix.take }}" >> $GITHUB_ENV
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, target: google_apis, cores: 4, arch: x86_64, profile: pixel_7, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: bash demo/probe.sh }
+        with: { api-level: 34, target: default, cores: 4, arch: x86_64, profile: pixel_6, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: bash demo/record.sh }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "probe-${{ matrix.apk }}", path: out/ }
+        with: { name: "${{ env.NAME }}", path: out/ }
