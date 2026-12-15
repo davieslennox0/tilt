@@ -359,19 +359,22 @@ export function TerrainScreen({
         {view && base && nodes.length > 0 ? (
           <GestureDetector gesture={gestures}>
             <View style={{ flex: 1 }}>
-              <TerrainScene
-                nodes={nodes}
-                peaks={view.peaks}
-                tethers={base.tethers}
-                scale={view.scale}
-                focus={sceneFocus}
-                orbit={orbit}
-                pickerRef={pickerRef}
-                fitKey={fitKey}
-                still={!!focused || searching}
-                revealAll={revealAt > 0}
-                labels={labelSink}
-              />
+              {/* the canvas has its own touch responder, which would cancel the drag, pinch and tap above */}
+              <View style={{ flex: 1 }} pointerEvents="none">
+                <TerrainScene
+                  nodes={nodes}
+                  peaks={view.peaks}
+                  tethers={base.tethers}
+                  scale={view.scale}
+                  focus={sceneFocus}
+                  orbit={orbit}
+                  pickerRef={pickerRef}
+                  fitKey={fitKey}
+                  still={!!focused || searching}
+                  revealAll={revealAt > 0}
+                  labels={labelSink}
+                />
+              </View>
               <LabelLayer sink={labelSink} />
             </View>
           </GestureDetector>
