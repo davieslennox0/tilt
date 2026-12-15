@@ -4,7 +4,7 @@
 |---|---|
 | App name | Tilt |
 | Package | `com.syketex.tilt` |
-| Version | 1.0.4 (version code 4) |
+| Version | 1.0.5 (version code 5) |
 | Publisher | Syketex Technologies |
 | Category | Finance |
 | Website | https://pitchook.xyz |
