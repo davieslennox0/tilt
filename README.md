@@ -10,7 +10,7 @@ Built for the Long Tail Hackathon (Superteam Earn). Android package `com.syketex
   <img src="store-assets/screenshots/04-focus.png" width="32%" alt="Focus mode on one asset">
 </p>
 
-[Website](https://pitchook.xyz) · [Download the APK](https://pitchook.xyz/tilt.apk) · [Submission notes](docs/submission.md)
+[Website](https://pitchook.xyz) · [Download the APK](https://pitchook.xyz/tilt.apk) · [Demo video](https://github.com/davieslennox0/tilt/releases/tag/demo-v4) · [Submission notes](docs/submission.md)
 
 ## What it does
 

@@ -13,5 +13,4 @@ credentials/
 *.jks
 *.keystore
 credentials.json
-store-assets/screenshots/*.png
 !.env.example

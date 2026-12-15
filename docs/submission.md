@@ -81,5 +81,5 @@ Anyone can repeat this in the app: tap **Try a demo wallet**, then **Simulate** 
 - APK: https://pitchook.xyz/tilt.apk
 - Site: https://pitchook.xyz
 - Repo: https://github.com/davieslennox0/tilt _(currently private: make it public or give the judges access)_
-- Demo video: _to be added_ (shot list: `docs/demo-video.md`)
+- Demo video (1:53, vertical): https://github.com/davieslennox0/tilt/releases/tag/demo-v4
 - Contact: davieslennox0@gmail.com
