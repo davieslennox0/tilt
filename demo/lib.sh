@@ -5,7 +5,7 @@ bar() { adb shell settings put global sysui_demo_allowed 1; demo enter; demo clo
 shot() { adb exec-out screencap -p > "out/$1.png"; }
 size() { adb shell wm size $1; adb shell wm density $2; sleep 4; bar; }
 find_xy() {
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > out/ui.xml
+  for k in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml 2>&1 | grep -q dumped && break; sleep 2; done; adb shell cat /sdcard/u.xml > out/ui.xml
   python3 - "$1" "$2" << 'PY'
 import re,sys
 import xml.etree.ElementTree as E
