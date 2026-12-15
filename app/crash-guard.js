@@ -4,7 +4,7 @@ import React from 'react'
 import { AppRegistry, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 
 const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://api.pitchook.xyz').replace(/\/$/, '')
-const VERSION = '1.0.4' // keep in step with app.json
+const VERSION = '1.0.5' // keep in step with app.json
 
 let fatal = null
 const listeners = new Set()

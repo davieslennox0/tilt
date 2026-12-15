@@ -38,6 +38,10 @@ Tilt never holds your keys or funds. Every swap is priced again right before you
 
 Suggestions are generated from market data and aren't financial advice. Tokens can lose value.
 
+## What's new in 1.0.5
+
+- One-finger drag, pinch and candle taps work on the 3D map
+
 ## What's new in 1.0.4
 
 - New: view any wallet read-only, and simulate any hedge card.
